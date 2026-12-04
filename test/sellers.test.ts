@@ -12,8 +12,8 @@ process.env.DISCOGS_TOKEN = 'test-token';
 
 const { openDb } = await import('../server/db.js');
 const { landedSingle, landedBasket, compareOffers } = await import('../server/sellers/landed.js');
-const { isVinyl, matchListing, searchQuery, wantKeys, syncSellers } = await import('../server/sellers/inventory.js');
-const { importSeedIfEmpty, listSellers, updateSeller } = await import('../server/sellers/registry.js');
+const { isVinyl, matchListing, searchQuery, wantKeys, syncSellers, syncSellerInventory } = await import('../server/sellers/inventory.js');
+const { getSeller, importSeedIfEmpty, listSellers, updateSeller } = await import('../server/sellers/registry.js');
 const SEED_FIXTURE = path.join(import.meta.dirname, 'fixtures', 'sellers.seed.json');
 const { offersByWant, sellerBaskets, sellerStock } = await import('../server/sellers/offers.js');
 const { openAccount } = await import('../server/settings.js');
@@ -188,4 +188,20 @@ test('refresh: full sync for small sellers, per-want search for big ones; stale 
   round = 2;
   await syncSellers(acct, () => {}, 'OmegaMusic');
   assert.deepEqual(offersByWant(db).get(100)!.exact.map((o) => o.seller), ['recordmule']);
+});
+
+test('E6: reading a whole inventory never asks for a page past 100 (Discogs refuses them)', async () => {
+  db.prepare(`UPDATE sellers SET inventory_mode='full' WHERE username='examplespecialist'`).run();
+  const pages: number[] = [];
+  globalThis.fetch = (async (input: string | URL) => {
+    const page = Number(new URL(String(input)).searchParams.get('page'));
+    pages.push(page);
+    return new Response(JSON.stringify({ pagination: { page, pages: 150, per_page: 100, items: 15_000 }, listings: [] }), {
+      headers: { 'content-type': 'application/json' },
+    });
+  }) as typeof fetch;
+  const r = await syncSellerInventory(acct, getSeller(db, 'examplespecialist')!);
+  assert.equal(r.error, null);
+  assert.equal(pages.length, 100);
+  assert.equal(Math.max(...pages), 100);
 });

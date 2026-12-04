@@ -137,6 +137,11 @@
 {/if}
 {/if}
 
+<footer class="attrib">
+  Data provided by <a href="https://www.discogs.com" target="_blank" rel="noreferrer">Discogs</a>. Collector Console is not
+  affiliated with or endorsed by Discogs.
+</footer>
+
 <style>
   header {
     position: sticky; top: 0; z-index: 10;
@@ -176,6 +181,8 @@
   .pill:disabled { opacity: 0.35; cursor: default; }
   .warn { color: var(--red); }
   .pad { padding: 0 20px; }
+  .attrib { padding: 28px 20px 36px; text-align: center; font-size: 12px; color: var(--muted); }
+  .attrib a { color: var(--muted); text-decoration: underline; }
   @media (max-width: 1000px) {
     .state { display: none; }
   }

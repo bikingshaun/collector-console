@@ -197,6 +197,7 @@
               <button class="primary" onclick={spinning}>Spinning it</button>
             {/if}
             <button onclick={() => spin(true)} disabled={busy}>Shuffle again</button>
+            <a class="ext" href={`https://www.discogs.com/release/${current.release_id}`} target="_blank" rel="noreferrer">Open on Discogs ↗</a>
           </div>
           {#if message}<p class="msg">{message}</p>{/if}
           <div class="pool">Picked from {poolSize} eligible records</div>
@@ -250,6 +251,7 @@
   }
   .actions .primary { background: var(--amber); border-color: var(--amber); color: var(--bg); font-weight: 650; }
   .actions button:disabled { opacity: 0.4; }
+  .ext { color: var(--amber); display: inline-flex; align-items: center; min-height: 44px; padding: 0 6px; font-size: 14px; }
   .logged { color: var(--green); min-height: 52px; display: flex; align-items: center; gap: 6px; }
   .link { background: none !important; border: 0 !important; color: var(--text); text-decoration: underline; padding: 0 !important; min-height: 44px !important; }
   .pool { color: var(--muted); font-size: 12px; margin-top: 12px; }

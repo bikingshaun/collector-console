@@ -175,7 +175,6 @@
       </div>
     </form>
 
-    <p class="attrib">Data provided by <a href="https://www.discogs.com" target="_blank" rel="noreferrer">Discogs</a>.</p>
   </main>
 {/if}
 
@@ -204,7 +203,6 @@
   .actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
   .ok { color: var(--green); font-size: 13px; }
   .warn { color: var(--red); font-size: 13px; }
-  .attrib { color: var(--muted); font-size: 12px; text-align: center; margin: 0; }
   form { display: grid; gap: 18px; }
   @media (max-width: 560px) {
     label { grid-template-columns: 1fr; gap: 6px; }

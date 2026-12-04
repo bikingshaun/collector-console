@@ -185,7 +185,12 @@ export function createDiscogsClient(tokens: TokenStore, queue: RequestQueue = sh
 
 /** Plain fetch for cover images (i.discogs.com CDN, not the rate-limited API). Never carries the token. */
 export async function fetchImage(url: string): Promise<Buffer> {
-  const res = await fetch(url, {
+  const u = new URL(url);
+  // Only Discogs' image servers: never its web pages (no scraping) and never the API.
+  if (u.protocol !== 'https:' || !u.hostname.endsWith('.discogs.com') || ['www.discogs.com', API_HOST].includes(u.hostname)) {
+    throw new Error(`Not a Discogs image URL: ${u.hostname}`);
+  }
+  const res = await fetch(u, {
     headers: { 'User-Agent': config.discogs.userAgent },
     signal: AbortSignal.timeout(30_000),
   });

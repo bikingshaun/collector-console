@@ -1,6 +1,6 @@
 {
   "name": "collector-console",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "description": "Self-hosted console for your Discogs vinyl collection and want list",
   "scripts": {
     "dev": "tsx watch server/index.ts",
