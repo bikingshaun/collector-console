@@ -8,5 +8,4 @@ data/
 *.db-*
 *.sqlite
 config.json
-roon-state*
 .DS_Store

@@ -1,5 +1,5 @@
 /**
- * Name normalisation and fuzzy scoring for linking Discogs releases to Roon albums.
+ * Name normalisation and fuzzy scoring for deciding whether two Discogs listings are the same album.
  * Pure functions, no I/O.
  */
 
@@ -104,11 +104,11 @@ export function similarity(a: string, b: string): number {
 export interface Candidate {
   title: string; // normalised
   artist: string; // normalised
-  rawArtist?: string; // as Roon shows it, for splitting "A / B" credits
+  rawArtist?: string; // as displayed, for splitting "A / B" credits
 }
 
 /**
- * Score a Discogs release (all its title and artist variants) against a Roon album.
+ * Score a Discogs release (all its title and artist variants) against another album.
  * Artist weighs 40%, title 60%. A near-identical title with an artist in another
  * script (e.g. 山下達郎 vs Tatsuro Yamashita) lands in the review band, not auto.
  */
@@ -125,7 +125,3 @@ export function scorePair(release: { titles: string[]; artists: string[] }, albu
   return score;
 }
 
-/** Hints that a Roon album is a high-resolution copy, used to order Play in Roon. */
-export function hiResHint(title: string): number {
-  return /\b(24[- ]?bit|hi-?res|high resolution|(88|96|176|192)\s?k(hz)?|dsd|mqa|sacd)\b/i.test(title) ? 1 : 0;
-}

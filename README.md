@@ -1,7 +1,11 @@
 # Collector Console
 
-Self-hosted console joining the Discogs vinyl collection with the Roon library.
-See the project brief for scope. **Current state: phase 5 (always-on on the Mac Mini).** See [DEPLOY.md](DEPLOY.md) for moving it and running it as a service.
+Self-hosted console for your Discogs vinyl collection and want list: Spin Next picks, a want-list
+price watch with optional alerts, and curated sellers with landed-cost matching. You run it on your
+own machine with your own Discogs token; your data stays there. MIT licensed.
+
+> Work in progress. The acceptance criteria in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) are the spec;
+> a full install guide (Docker and Node) comes with the packaging phase.
 
 ## Setup
 
@@ -24,7 +28,7 @@ https://www.discogs.com/settings/developers.
 | `npm run dev` | API server on :4390 with auto-reload; schedules a sync every `DISCOGS_SYNC_INTERVAL_HOURS`. |
 | `npm run dev:web` | Vite dev server on :5173 (proxies `/api` and `/covers` to :4390). |
 | `npm run build` / `npm start` | Production build; the server then serves the page itself on :4390. |
-| `npm test` | Sync, matching, Spin Next and alert tests (no network). |
+| `npm test` | Sync, matching, Spin Next, sellers and alert tests (no network). |
 | `./scripts/install-service.sh` | Install as a launchd daemon (always on, survives reboots). |
 | `./scripts/update.sh` | `git pull`, rebuild, restart the service. |
 | `./scripts/export-data.sh` | Package `data/` and `.env` for moving to another Mac. |
@@ -37,32 +41,11 @@ https://www.discogs.com/settings/developers.
 
 Every API call goes through one queue: ≥1.15 s apart (at most 53 a minute), with the `X-Discogs-Ratelimit-*` headers read on each response and 429/5xx retried with back-off.
 
-## Roon
-
-The server registers as a Roon extension and finds the Core on the local network.
-First run: enable **Collector Console** in Roon > Settings > Extensions. The pairing
-token is kept in `data/roon-state.json`.
-
-On macOS the process running the server needs **Local Network** access
-(System Settings > Privacy & Security > Local Network); without it every LAN
-connection fails with "No route to host" and Roon is never found.
-
-Live state and controls travel over the `/ws` WebSocket; album art is served from
-`/api/roon/image/<key>` and cached in `data/roon-images/`.
-
-## Matching and Spin Next
-
-The Roon library is scanned when Roon pairs and every 6 hours; matching re-runs after
-each scan and each Discogs sync. Titles are normalised (case, accents, leading "The",
-edition suffixes, Roman numerals) and scored: >= 0.9 links automatically, 0.75-0.9 goes
-to the Review tab. Accepted, rejected and hand-made links are never overwritten.
-Roon's API does not expose file resolution, so Play in Roon orders copies by the
-Prefer flag, then titles that mention hi-res, then match score.
+## Spin Next
 
 Spin Next skips records spun in the last 14 days, weights the rest by time since
 the last spin (never spun counts as a year), triples records added in the last 30
-days, and leaves out whatever is playing in Roon and its artist. Plays are logged
-only by "Spinning it".
+days,. Plays are logged only by "Spinning it".
 
 ## Price watch
 
@@ -92,7 +75,7 @@ Every `SELLER_SYNC_INTERVAL_HOURS` (default 24) the console:
    - bigger sellers: one inventory search (`q=artist title`) per want.
    Only vinyl, for sale, shipping from the US. A listing matches the exact pressing
    (same release id) or another pressing of the same album (title and artist score
-   >= 0.9, the Roon matcher's bar). Matches not seen again are removed once a
+   >= 0.9). Matches not seen again are removed once a
    seller's pass completes.
 
 Landed cost = price + Discogs' shipping quote for one item to you (falling back to
@@ -107,9 +90,9 @@ facet counts, so they are shown as such and not refreshed.
 
 ## Decisions
 
-Answers to the brief's open questions, as they are settled:
+Design decisions so far:
 
-- Spin Next moods: both. Three presets (City pop night, Classic rap, Late-night jazz) plus moods saved from the filter chips.
+- Spin Next moods: three presets (Late-night jazz, Soul & funk, Classic rap) plus moods saved from the filter chips.
 - Want-list tiers (Essential, High Priority, When Ready) live only in the console's database, not in Discogs notes or ratings.
 - Price watch uses the single lowest asking price from marketplace stats (all conditions). No per-grade price suggestions, so Discogs seller settings stay empty.
 
@@ -121,14 +104,12 @@ server/db.ts             SQLite schema + migrations (PRAGMA user_version)
 server/discogs/client.ts throttled Discogs client
 server/discogs/sync.ts   collection / wants / covers / details jobs
 server/scheduler.ts      periodic sync
-server/roon/roon.ts      Roon pairing, zones, transport, volume, images
-server/roon/library.ts   Roon album scan and Play Now
-server/match/            name normalisation, scoring, matcher
+server/match/            name normalisation and album scoring (seller matching)
 server/spin.ts           weighted Spin Next pick and play log
 server/prices.ts         marketplace checks, alert rule, ntfy push
 server/sellers/          curated seller registry, inventory matching, landed cost
 seed/sellers.json        first-run seller registry
-server/routes/           matching, review, Spin Next, plays API
+server/routes/           Spin Next, plays, wants, sellers API
 server/index.ts          Fastify API + static files
 scripts/                 service install/update/uninstall, data export
 web/                     Svelte front end

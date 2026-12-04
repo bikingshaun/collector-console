@@ -1,11 +1,11 @@
 import type { DB } from '../db.js';
 import { discogsGet, type Pagination } from '../discogs/client.js';
 import { cleanArtistName } from '../discogs/sync.js';
-import { releaseVariants } from '../match/matcher.js';
+import { releaseVariants } from '../match/variants.js';
 import { normArtist, normTitle, scorePair, stripEdition } from '../match/normalize.js';
 import { listSellers, refreshProfile, type Seller } from './registry.js';
 
-/** Same bar the Roon matcher uses to link automatically. */
+/** Title + artist score at which another pressing counts as the same album. */
 export const ALBUM_MATCH = 0.9;
 /** Discogs refuses pages above 100 for other users' inventories. */
 const MAX_PAGES = 100;

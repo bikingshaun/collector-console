@@ -1,6 +1,4 @@
 import type { DB } from './db.js';
-import { linkedAlbums } from './match/matcher.js';
-import { normArtist, normTitle, splitArtists } from './match/normalize.js';
 
 export const SKIP_DAYS = 14;
 export const NEW_DAYS = 30;
@@ -11,11 +9,6 @@ export interface SpinFilters {
   genres?: string[];
   styles?: string[];
   decades?: number[]; // 1980 = 1980–1989
-}
-
-export interface NowPlayingRef {
-  artist: string;
-  album: string;
 }
 
 export interface Candidate {
@@ -38,18 +31,16 @@ const DAY = 86_400_000;
  *  - spun in the last 14 days: left out
  *  - otherwise weight grows with time since the last spin (never spun counts as a year)
  *  - added in the last 30 days: ×3
- *  - anything playing in Roon now, or by an artist playing now: left out
  */
 export function candidates(
   db: DB,
   filters: SpinFilters = {},
-  nowPlaying: NowPlayingRef[] = [],
   exclude: number[] = [],
   now = Date.now(),
 ): Candidate[] {
   const rows = db
     .prepare(
-      `SELECT r.release_id, r.title, r.artist, r.artists_json, r.year, r.genres_json, r.styles_json,
+      `SELECT r.release_id, r.title, r.artist, r.year, r.genres_json, r.styles_json,
               MIN(c.date_added) AS date_added,
               (SELECT MAX(played_at) FROM plays p WHERE p.release_id = r.release_id) AS last_spun
        FROM releases r JOIN collection_items c USING (release_id)
@@ -57,8 +48,6 @@ export function candidates(
     )
     .all() as any[];
 
-  const playingArtists = new Set(nowPlaying.flatMap((n) => [normArtist(n.artist), ...splitArtists(n.artist)]));
-  const playingAlbums = new Set(nowPlaying.map((n) => normTitle(n.album)));
   const excluded = new Set(exclude);
   const wantGenres = new Set(filters.genres ?? []);
   const wantStyles = new Set(filters.styles ?? []);
@@ -76,11 +65,6 @@ export function candidates(
       if (!hit) continue;
     }
     if (wantDecades.size && !(r.year && wantDecades.has(Math.floor(r.year / 10) * 10))) continue;
-
-    // Leave out what's playing now and its artist.
-    const artists = [normArtist(r.artist), ...JSON.parse(r.artists_json).map((a: { name: string }) => normArtist(a.name))];
-    if (artists.some((a) => playingArtists.has(a))) continue;
-    if (playingAlbums.has(normTitle(r.title))) continue;
 
     const daysSince = r.last_spun ? (now - Date.parse(r.last_spun)) / DAY : null;
     if (daysSince !== null && daysSince < SKIP_DAYS) continue;
@@ -126,13 +110,13 @@ export function weightedPick<T extends { weight: number }>(pool: T[], rand = Mat
   return pool[pool.length - 1];
 }
 
-export function pick(db: DB, filters: SpinFilters, nowPlaying: NowPlayingRef[], exclude: number[] = []) {
-  let pool = candidates(db, filters, nowPlaying, exclude);
+export function pick(db: DB, filters: SpinFilters, exclude: number[] = []) {
+  let pool = candidates(db, filters, exclude);
   // If "shuffle again" has used up the filtered pool, start over rather than come back empty.
-  if (!pool.length && exclude.length) pool = candidates(db, filters, nowPlaying, []);
+  if (!pool.length && exclude.length) pool = candidates(db, filters, []);
   const choice = weightedPick(pool);
   if (!choice) return { pick: null, poolSize: 0 };
-  return { pick: { ...choice, digital: linkedAlbums(db, choice.release_id) }, poolSize: pool.length };
+  return { pick: choice, poolSize: pool.length };
 }
 
 export function logPlay(db: DB, release_id: number, at = new Date().toISOString()) {

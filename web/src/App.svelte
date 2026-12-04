@@ -1,8 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import NowPlaying from './lib/NowPlaying.svelte';
   import SpinNext from './lib/SpinNext.svelte';
-  import Review from './lib/Review.svelte';
   import WantList from './lib/WantList.svelte';
   import Sellers from './lib/Sellers.svelte';
   import Collection from './lib/Collection.svelte';
@@ -12,15 +10,15 @@
   type Status = {
     tokenConfigured: boolean;
     syncing: boolean;
-    counts: { collection: number; wants: number; detailsPending: number; review: number; linked: number; alerts: number };
+    counts: { collection: number; wants: number; detailsPending: number; alerts: number };
     lastRuns: { kind: string; status: string; finished_at: string | null }[];
   };
-  type Tab = 'spin' | 'collection' | 'wants' | 'sellers' | 'review';
+  type Tab = 'spin' | 'collection' | 'wants' | 'sellers';
 
   let tab = $state<Tab>('spin');
   try {
     const saved = localStorage.getItem('cc.tab') as Tab | null;
-    if (saved && ['spin', 'collection', 'wants', 'sellers', 'review'].includes(saved)) tab = saved;
+    if (saved && ['spin', 'collection', 'wants', 'sellers'].includes(saved)) tab = saved;
   } catch {}
   // Bumped on every tap of the Want list tab so the view remounts on Albums.
   let wantsKey = $state(0);
@@ -69,14 +67,11 @@
     { id: 'collection', label: 'Collection' },
     { id: 'wants', label: 'Want list' },
     { id: 'sellers', label: 'Sellers' },
-    { id: 'review', label: 'Review' },
   ];
   const countFor = (t: Tab) =>
     t === 'collection' ? status?.counts.collection : t === 'wants' ? status?.counts.wants : undefined;
-  const badgeFor = (t: Tab) => (t === 'wants' ? status?.counts.alerts : t === 'review' ? status?.counts.review : 0);
+  const badgeFor = (t: Tab) => (t === 'wants' ? status?.counts.alerts : 0);
 </script>
-
-<NowPlaying />
 
 <header class="faceplate">
   <div class="brand">
@@ -116,10 +111,8 @@
   <Collection />
 {:else if tab === 'wants'}
   {#key wantsKey}<WantList />{/key}
-{:else if tab === 'sellers'}
-  <Sellers />
 {:else}
-  <Review />
+  <Sellers />
 {/if}
 
 <style>

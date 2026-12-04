@@ -16,7 +16,7 @@ export const config = {
     token: (process.env.DISCOGS_TOKEN || '').trim(),
     username: (process.env.DISCOGS_USERNAME || '').trim(),
     currency: (process.env.DISCOGS_CURRENCY || 'USD').trim(),
-    userAgent: 'CollectorConsole/0.1 (+self-hosted; Discogs-Roon listening console)',
+    userAgent: 'CollectorConsole/0.1 +https://github.com/bikingshaun/collector-console',
     syncIntervalHours: num('DISCOGS_SYNC_INTERVAL_HOURS', 6),
   },
   priceCheckIntervalHours: num('PRICE_CHECK_INTERVAL_HOURS', 6),
@@ -25,8 +25,6 @@ export const config = {
   ntfyTopic: (process.env.NTFY_TOPIC || '').trim(),
   port: num('PORT', 4390),
   host: (process.env.HOST || '127.0.0.1').trim(),
-  /** Set ROON_ENABLED=0 to run without the Roon extension (tests, a second copy). */
-  roonEnabled: !['0', 'false', 'no', 'off'].includes((process.env.ROON_ENABLED || '1').trim().toLowerCase()),
   dataDir,
   dbPath: path.join(dataDir, 'console.db'),
   coversDir: path.join(dataDir, 'covers'),

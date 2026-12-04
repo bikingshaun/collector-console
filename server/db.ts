@@ -72,42 +72,6 @@ const migrations: string[] = [
   CREATE INDEX sync_runs_kind ON sync_runs(kind, id);
   `,
   `
-  -- Albums seen in the Roon library. Roon has no stable album id in its API,
-  -- so an album is identified by title + artist + image key (which separates
-  -- two copies of the same album). Rows are never deleted, only marked missing,
-  -- so match decisions survive a copy briefly leaving the library.
-  CREATE TABLE roon_albums (
-    id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    title         TEXT NOT NULL,
-    artist        TEXT NOT NULL,
-    image_key     TEXT NOT NULL DEFAULT '',
-    norm_title    TEXT NOT NULL,
-    norm_artist   TEXT NOT NULL,
-    first_seen    TEXT NOT NULL,
-    last_seen_scan INTEGER NOT NULL,
-    missing       INTEGER NOT NULL DEFAULT 0,
-    UNIQUE (title, artist, image_key)
-  );
-
-  -- Discogs release <-> Roon album. status:
-  --   auto      score >= 0.9, linked by the matcher
-  --   pending   0.75..0.9, waiting in the review queue
-  --   accepted  confirmed from the review queue
-  --   rejected  turned down; the matcher never proposes it again
-  --   manual    linked by hand
-  -- The matcher only ever inserts new rows or rescores auto/pending ones.
-  CREATE TABLE album_links (
-    release_id    INTEGER NOT NULL REFERENCES releases(release_id),
-    roon_album_id INTEGER NOT NULL REFERENCES roon_albums(id),
-    score         REAL NOT NULL,
-    status        TEXT NOT NULL,
-    preferred     INTEGER NOT NULL DEFAULT 0,
-    created_at    TEXT NOT NULL,
-    decided_at    TEXT,
-    PRIMARY KEY (release_id, roon_album_id)
-  );
-  CREATE INDEX album_links_status ON album_links(status);
-
   -- Vinyl plays, logged only by the "Spinning it" button.
   CREATE TABLE plays (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -124,9 +88,9 @@ const migrations: string[] = [
     sort        INTEGER NOT NULL DEFAULT 0
   );
   INSERT INTO moods (name, filters_json, sort) VALUES
-    ('City pop night', '{"styles":["City Pop"]}', 1),
-    ('Classic rap', '{"genres":["Hip Hop"],"decades":[1980,1990]}', 2),
-    ('Late-night jazz', '{"genres":["Jazz"]}', 3);
+    ('Late-night jazz', '{"genres":["Jazz"]}', 1),
+    ('Soul & funk', '{"genres":["Funk / Soul"]}', 2),
+    ('Classic rap', '{"genres":["Hip Hop"],"decades":[1980,1990]}', 3);
   `,
   `
   -- Console-only want-list settings (tiers are not stored in Discogs).

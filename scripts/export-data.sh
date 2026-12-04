@@ -11,8 +11,7 @@ trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/data"
 # Consistent snapshot even while the server is running (WAL mode)
 sqlite3 data/console.db ".backup '$STAGE/data/console.db'"
-for d in covers roon-images; do [[ -d data/$d ]] && cp -R data/$d "$STAGE/data/"; done
-[[ -f data/roon-state.json ]] && cp data/roon-state.json "$STAGE/data/"
+for d in covers; do [[ -d data/$d ]] && cp -R data/$d "$STAGE/data/"; done
 cp .env "$STAGE/.env"
 tar -czf "$OUT" -C "$STAGE" .env data
 chmod 600 "$OUT"

@@ -10,19 +10,6 @@ export async function api<T = any>(url: string, init?: RequestInit & { json?: un
   return body as T;
 }
 
-export interface DigitalCopy {
-  roon_album_id: number;
-  title: string;
-  artist: string;
-  image_key: string;
-  status: string;
-  score: number;
-  preferred: number;
-}
-
-export const roonArt = (image_key: string | null | undefined, size = 400) =>
-  image_key ? `/api/roon/image/${image_key}?size=${size}` : null;
-
 export function ago(iso?: string | null) {
   if (!iso) return 'never';
   const m = Math.round((Date.now() - Date.parse(iso)) / 60000);

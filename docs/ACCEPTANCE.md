@@ -34,7 +34,7 @@ their section.
 - **C1** No `roon` dependency in `package.json`, no `server/roon/`, no `/ws` Roon state, no Now
   Playing bar, no Review (Roon match) tab, no Digital copies / Play in Roon. `[auto]` (grep test)
 - **C2** `server/match/` keeps `normalize` + `scorePair` (used by seller matching); Roon matching code
-  and tables are gone (fresh schema, migration 1 builds it). `[auto]`
+  and tables are gone (the schema never creates them). `[auto]`
 - **C3** Spin Next works without Roon: weighting, 14-day skip, new-arrival boost, moods/presets,
   "Spinning it" log. No now-playing exclusion. Existing spin tests pass minus Roon cases. `[auto]`
 - **C4** Collection, want list (tiers, ceilings, views), price watch + optional ntfy, curated sellers

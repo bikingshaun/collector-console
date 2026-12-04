@@ -1,7 +1,6 @@
 <script lang="ts">
   import { api, ago } from './api';
   import { live } from './live.svelte';
-  import DigitalCopies from './DigitalCopies.svelte';
 
   type Release = {
     release_id: number;
@@ -18,7 +17,6 @@
     cover: string | null;
     date_added: string;
     rating: number;
-    digital: number;
     last_spun: string | null;
   };
 
@@ -34,7 +32,6 @@
   let labels = $state<string[]>([]);
   let decades = $state<number[]>([]);
   let added = $state<'any' | '30' | '180' | '365'>('any');
-  let digitalOnly = $state(false);
   let sort = $state<'added' | 'artist' | 'year' | 'title'>('added');
   let labelQuery = $state('');
 
@@ -71,7 +68,7 @@
   );
 
   const activeCount = $derived(
-    genres.length + styles.length + labels.length + decades.length + (added !== 'any' ? 1 : 0) + (digitalOnly ? 1 : 0),
+    genres.length + styles.length + labels.length + decades.length + (added !== 'any' ? 1 : 0),
   );
 
   const filtered = $derived.by(() => {
@@ -85,7 +82,6 @@
       if (labels.length && !(r.label && labels.includes(r.label))) return false;
       if (decades.length && !(r.year && decades.includes(Math.floor(r.year / 10) * 10))) return false;
       if (since && Date.parse(r.date_added) < since) return false;
-      if (digitalOnly && !r.digital) return false;
       return true;
     });
     const by = {
@@ -104,7 +100,6 @@
     labels = [];
     decades = [];
     added = 'any';
-    digitalOnly = false;
   }
   const ADDED = [
     { v: 'any', l: 'Any time' },
@@ -141,7 +136,6 @@
     {#each styles as s}<button onclick={() => (styles = toggle(styles, s))}>{s} ✕</button>{/each}
     {#each labels as l}<button onclick={() => (labels = toggle(labels, l))}>{l} ✕</button>{/each}
     {#if added !== 'any'}<button onclick={() => (added = 'any')}>{ADDED.find((a) => a.v === added)?.l} ✕</button>{/if}
-    {#if digitalOnly}<button onclick={() => (digitalOnly = false)}>In Roon ✕</button>{/if}
     <button class="clear" onclick={clearAll}>Clear all</button>
   </div>
 {/if}
@@ -153,7 +147,6 @@
     <button class="card" onclick={() => (selected = r)}>
       <div class="sleeve">
         {#if r.cover}<img src={r.cover} alt="" loading="lazy" />{:else}<div class="nocover">{r.artist}</div>{/if}
-        {#if r.digital}<span class="dig" title="Digital copy in Roon">♪</span>{/if}
       </div>
       <div class="meta">
         <div class="title">{r.title}</div>
@@ -179,10 +172,6 @@
       <div class="chips">
         {#each ADDED as a}<button class:on={added === a.v} onclick={() => (added = a.v)}>{a.l}</button>{/each}
       </div>
-    </section>
-    <section>
-      <h4>Digital copy</h4>
-      <div class="chips"><button class:on={digitalOnly} onclick={() => (digitalOnly = !digitalOnly)}>♪ In Roon</button></div>
     </section>
     <section>
       <h4>Decade</h4>
@@ -230,7 +219,6 @@
       <dt>Added</dt><dd>{new Date(selected.date_added).toLocaleDateString()}</dd>
       <dt>Last spun</dt><dd>{selected.last_spun ? ago(selected.last_spun) : 'not logged yet'}</dd>
     </dl>
-    <DigitalCopies release_id={selected.release_id} />
     <a class="ext" href={`https://www.discogs.com/release/${selected.release_id}`} target="_blank" rel="noreferrer">Open on Discogs ↗</a>
   </aside>
 {/if}
@@ -269,10 +257,6 @@
   }
   .card:active .sleeve img { transform: scale(0.97); }
   .nocover { display: grid; place-items: center; padding: 12px; color: var(--muted); text-align: center; font-size: 13px; }
-  .dig {
-    position: absolute; bottom: 6px; right: 6px; width: 24px; height: 24px; border-radius: 12px; display: grid; place-items: center;
-    background: rgb(0 0 0 / 0.72); color: var(--amber); font-size: 13px; box-shadow: 0 0 0 1px rgb(242 169 59 / 0.35);
-  }
   .meta { padding: 8px 2px 0; }
   .title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .artist { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

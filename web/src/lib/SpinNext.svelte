@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, roonArt, type DigitalCopy } from './api';
-  import { currentZone, live } from './live.svelte';
+  import { api } from './api';
 
   type Facet = { value: string | number; n: number };
   type Mood = { id: number; name: string; filters: { genres?: string[]; styles?: string[]; decades?: number[] } };
@@ -19,7 +18,6 @@
     styles: string[];
     cover: string | null;
     reason: string;
-    digital: DigitalCopy[];
   };
 
   let facets = $state<{ genres: Facet[]; styles: Facet[]; decades: Facet[] }>({ genres: [], styles: [], decades: [] });
@@ -40,7 +38,6 @@
   let revealKey = $state(0);
   let revealEl = $state<HTMLDivElement>();
 
-  const zone = $derived(currentZone());
   const anyFilter = $derived(mood !== null || genres.length + styles.length + decades.length > 0);
 
   onMount(async () => {
@@ -99,22 +96,6 @@
     if (!logged) return;
     await api(`/api/plays/${logged.play_id}`, { method: 'DELETE' });
     logged = null;
-  }
-
-  async function playDigital() {
-    if (!current || !zone) return;
-    busy = true;
-    message = '';
-    try {
-      const r = await api<{ playing: DigitalCopy }>('/api/play-digital', {
-        json: { release_id: current.release_id, zone_id: zone.zone_id },
-      });
-      message = `Playing “${r.playing.title}” on ${zone.display_name}`;
-    } catch (e) {
-      message = e instanceof Error ? e.message : String(e);
-    } finally {
-      busy = false;
-    }
   }
 
   async function saveMood() {
@@ -216,15 +197,7 @@
               <button class="primary" onclick={spinning}>Spinning it</button>
             {/if}
             <button onclick={() => spin(true)} disabled={busy}>Shuffle again</button>
-            {#if current.digital.length}
-              <button onclick={playDigital} disabled={busy || !zone}>
-                Play digital in Roon{zone ? ` · ${zone.display_name}` : ''}
-              </button>
-            {/if}
           </div>
-          {#if current.digital.length > 1}
-            <div class="copies">Digital: {current.digital[0].title} (first of {current.digital.length} copies)</div>
-          {/if}
           {#if message}<p class="msg">{message}</p>{/if}
           <div class="pool">Picked from {poolSize} eligible records</div>
         </div>
@@ -279,7 +252,7 @@
   .actions button:disabled { opacity: 0.4; }
   .logged { color: var(--green); min-height: 52px; display: flex; align-items: center; gap: 6px; }
   .link { background: none !important; border: 0 !important; color: var(--text); text-decoration: underline; padding: 0 !important; min-height: 44px !important; }
-  .copies, .pool { color: var(--muted); font-size: 12px; margin-top: 12px; }
+  .pool { color: var(--muted); font-size: 12px; margin-top: 12px; }
   .msg { color: var(--muted); }
   @media (max-width: 760px) {
     .reveal { grid-template-columns: 1fr; }
