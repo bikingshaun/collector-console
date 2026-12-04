@@ -29,6 +29,7 @@ export function registerSellers(
       return r;
     });
 
+  let refreshSellersIfDue = () => {};
   {
     const tick = () => {
       if (!isConnected(acct) || isSyncing() || sellerSyncState().running) return;
@@ -45,6 +46,7 @@ export function registerSellers(
     // After the collection sync and the price check have had their turn at the queue.
     setTimeout(tick, 5 * 60_000);
     setInterval(tick, 15 * 60_000);
+    refreshSellersIfDue = tick;
   }
 
   const fail = (reply: any, e: unknown, code = 400) => reply.code(code).send({ error: e instanceof Error ? e.message : String(e) });
@@ -121,4 +123,7 @@ export function registerSellers(
     const w = offersByWant(db, Number(req.params.id)).get(Number(req.params.id));
     return w ?? { exact: [], other: [], best: null };
   });
+
+  /** Run now if due (called when a Discogs sync finishes). */
+  return { refreshSellersIfDue: () => refreshSellersIfDue() };
 }

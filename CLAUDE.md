@@ -42,7 +42,10 @@ Node 24 is keg-only Homebrew on the Mini: `export PATH=/opt/homebrew/opt/node@24
   Env vars only override; never read `process.env` for them outside `config.ts`/`settings.ts`.
 - Every Discogs call goes through an account's client (`openAccount(db).discogs`); it only sends
   the token to `https://api.discogs.com`. Tests use `new RequestQueue(0)` for no rate-limit wait.
-- Price and seller schedulers wait while a Discogs sync runs, so the sync estimate stays honest.
+- Price and seller schedulers wait while a Discogs sync runs, so the sync estimate stays honest;
+  when a sync finishes, `afterSyncJobs` in `index.ts` starts them if they're due.
+- Fake tokens in tests must be built at runtime (`'GoodToken'.repeat(4) + '1234'`): a 40-character
+  literal next to "token" is blocked by the pre-commit hook and gitleaks.
 - Test copy of a library: back up a `console.db` into a scratch `DATA_DIR` and run
   `node dist/server/index.js` with `PORT=4390` and long `*_INTERVAL_HOURS`. Without a real token,
   `DISCOGS_TOKEN=<fake> DISCOGS_USERNAME=tester` shows the connected UI (a sync will then fail

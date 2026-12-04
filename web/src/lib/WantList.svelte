@@ -208,7 +208,7 @@
       Prices checked {ago(status?.last?.finished_at)} · every {status?.intervalHours ?? 6} h
       {#if status?.last?.status === 'error'}<b class="warn"> · last check failed</b>{/if}
     {/if}
-    {#if status && !status.ntfyConfigured}<b class="warn"> · push alerts off (NTFY_TOPIC)</b>{/if}
+    {#if status && !status.ntfyConfigured} · push alerts off (add an ntfy topic in Settings){/if}
     · {withCurated} of {wants.length} in stock at curated sellers
   </p>
   {#if error}<p class="warn">{error}</p>{/if}

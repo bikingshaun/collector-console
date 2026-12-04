@@ -20,6 +20,7 @@ export function registerWants(
     });
 
   /* ---------- Schedule: same "due since last success" pattern as the Discogs sync ---------- */
+  let checkPricesIfDue = () => {};
   {
     const tick = () => {
       // Wait for the Discogs sync, so a first sync isn't slowed down (both share one request queue).
@@ -36,6 +37,7 @@ export function registerWants(
     };
     setTimeout(tick, 60_000);
     setInterval(tick, 10 * 60_000);
+    checkPricesIfDue = tick;
   }
 
   app.get('/api/wants', async () => {
@@ -154,4 +156,7 @@ export function registerWants(
     last: db.prepare(`SELECT * FROM sync_runs WHERE kind='prices' ORDER BY id DESC LIMIT 1`).get() ?? null,
     unseenAlerts: db.prepare(`SELECT COUNT(*) FROM price_alerts WHERE seen_at IS NULL`).pluck().get(),
   }));
+
+  /** Run now if due (called when a Discogs sync finishes). */
+  return { checkPricesIfDue: () => checkPricesIfDue() };
 }

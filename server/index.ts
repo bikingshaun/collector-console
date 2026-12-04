@@ -38,8 +38,13 @@ const broadcast = (msg: unknown) => {
   for (const s of sockets) if (s.readyState === 1) s.send(data);
 };
 
+/** Set once the routes are registered: price check and seller refresh, if due. */
+let afterSyncJobs = () => {};
+
 function afterDiscogsSync() {
   broadcast({ type: 'library_changed' });
+  // These wait while a sync runs; start them now rather than at their next 10-minute check.
+  afterSyncJobs();
 }
 
 /** Start a Discogs sync (or join the running one). Lists are usable as soon as they arrive. */
@@ -196,8 +201,12 @@ if (fs.existsSync(webDist)) {
 }
 
 registerSpin(app, db);
-registerWants(app, acct, log, broadcast);
-registerSellers(app, acct, log, broadcast);
+const wants = registerWants(app, acct, log, broadcast);
+const sellers = registerSellers(app, acct, log, broadcast);
+afterSyncJobs = () => {
+  wants.checkPricesIfDue();
+  sellers.refreshSellersIfDue();
+};
 void ensureIdentity(acct, log);
 const stopSchedule = startDiscogsSchedule(acct, log, startSync);
 
