@@ -35,6 +35,9 @@ Node 24 is keg-only Homebrew on the Mini: `export PATH=/opt/homebrew/opt/node@24
 | Typecheck | `npm run typecheck` |
 | Build | `npm run build` |
 | Run | `npm start` (port 4390) |
+| Licence check | `node scripts/check-licenses.mjs` |
+| Docker (not installed on the Mini; CI builds and runs it) | `docker compose up -d` |
+| Always-on service on a Mac (owner runs; asks for sudo) | `./scripts/install-service.sh` |
 
 ## Gotchas
 
@@ -50,6 +53,9 @@ Node 24 is keg-only Homebrew on the Mini: `export PATH=/opt/homebrew/opt/node@24
 - Discogs shipping quotes are always for the address on the token owner's Discogs account; the
   app's Country setting can't change them (it only decides what counts as "domestic").
 - Default sellers (`seed/sellers.json`) import once per install (`sellers_seeded` setting).
+- The service is `local.collectorconsole` (plist and `/etc/newsyslog.d/local.collectorconsole.conf`),
+  logs in `~/Library/Logs/collectorconsole/`. Collector Console+ uses `local.collector-console` and
+  `collector-console.conf`: never reuse those names.
 - Fake tokens in tests must be built at runtime (`'GoodToken'.repeat(4) + '1234'`): a 40-character
   literal next to "token" is blocked by the pre-commit hook and gitleaks.
 - Test copy of a library: back up a `console.db` into a scratch `DATA_DIR` and run

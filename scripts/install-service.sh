@@ -1,9 +1,9 @@
 #!/bin/zsh
 # Install Collector Console as a launchd daemon on this Mac (run from the repo).
-#   ./scripts/install-service.sh
+#   npm ci && npm run build && ./scripts/install-service.sh
 # Starts at boot before anyone logs in, runs as you (not root), restarts if it
-# crashes. launchd daemons are not subject to macOS Local Network privacy, so the
-# Roon connection works without a prompt.
+# crashes. Asks for your password (sudo) to install the daemon. Then open
+# http://localhost:4390 and paste your Discogs token. A .env file is optional.
 set -euo pipefail
 
 APP_DIR=${0:A:h:h}
@@ -30,7 +30,6 @@ for c in /opt/homebrew/opt/node@24/bin/node /opt/homebrew/bin/node /usr/local/op
 done
 [[ -n $NODE ]] || { echo "Node not found. Install it first: brew install node@24"; exit 1; }
 [[ -f $APP_DIR/dist/server/index.js ]] || { echo "No build found. Run: npm ci && npm run build"; exit 1; }
-[[ -f $APP_DIR/.env ]] || { echo "No .env in $APP_DIR (copy it over from the old machine)"; exit 1; }
 
 if [[ $DRY_RUN != 1 ]]; then
   mkdir -p "$LOG_DIR"
@@ -72,7 +71,7 @@ chmod 644 "$PLIST"
 chown root:wheel "$PLIST"
 
 # Rotate the logs: keep 5 files of up to 5 MB each.
-cat > /etc/newsyslog.d/collector-console.conf <<CONF
+cat > /etc/newsyslog.d/$LABEL.conf <<CONF
 # logfilename                         [owner:group]   mode count size(KB) when flags
 $LOG_DIR/console.log                  $RUN_AS:staff   644  5     5000     *    NJ
 $LOG_DIR/console.err.log              $RUN_AS:staff   644  5     5000     *    NJ

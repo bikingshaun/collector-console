@@ -1,0 +1,16 @@
+# docker compose up -d   then open http://localhost:4390 and paste your Discogs token.
+services:
+  collector-console:
+    build: .
+    image: collector-console:latest
+    container_name: collector-console
+    ports:
+      # This computer only. The app has no login: see the README before opening it to your network.
+      - "127.0.0.1:4390:4390"
+    volumes:
+      # Your database (including your Discogs token) and cached covers.
+      - collector-data:/data
+    restart: unless-stopped
+
+volumes:
+  collector-data:

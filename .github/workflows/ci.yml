@@ -33,3 +33,27 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  licenses:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/check-licenses.mjs
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t collector-console:ci .
+      - name: Start the container and check it answers
+        run: |
+          docker run -d --name cc -p 127.0.0.1:4390:4390 collector-console:ci
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4390/api/status && break; sleep 1; done
+          curl -fsS http://127.0.0.1:4390/api/status | grep -q '"needsSetup":true'
+          curl -fsS http://127.0.0.1:4390/ | grep -q '<title>'
+          curl -fsS http://127.0.0.1:4390/api/sellers | grep -q 'recordmule'
+      - if: failure()
+        run: docker logs cc

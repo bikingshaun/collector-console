@@ -106,9 +106,9 @@ their section.
   `http://localhost:4390`. `[manual]`
 - **G3** `npm install && npm run build && npm start` works on macOS and Linux with Node 24. `[CI]`
 - **G4** CI on every push/PR: typecheck, tests, build, secret scan. `[CI]`
-- **G5** `LICENSE` holds the **MIT** license (decided 2026-12-04), copyright the owner; README names
-  it, and a CI check confirms every npm dependency's license is compatible (license-checker
-  allowlist: MIT, ISC, BSD, Apache-2.0). `[CI]`
+- **G5** `LICENSE` holds the **MIT** license, the README names it, and a CI check
+  (`scripts/check-licenses.mjs`) confirms every dependency's licence is allowed: permissive ones
+  (MIT, ISC, BSD, Apache-2.0, Blue Oak, 0BSD) for anything shipped, plus MPL-2.0 for build-only tools. `[CI]`
 - **G6** No login is built in; README says to keep it on a private network (or behind Tailscale) and
   binds to `127.0.0.1` by default. `[manual]`
 
