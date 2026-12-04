@@ -1,0 +1,46 @@
+#!/bin/sh
+# Blocks commits that would publish secrets (acceptance criteria B2/B3).
+# Enabled by `npm install` (package.json "prepare" sets core.hooksPath=scripts/hooks).
+# Plain sh + grep so it also runs from GitHub Desktop, which has no Node on its PATH.
+set -u
+fail=0
+root=$(git rev-parse --show-toplevel) || exit 1
+
+# 1. Never commit local config or data.
+bad_paths=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '(^|/)\.env($|\.)|^data/|\.db($|-)|\.sqlite$' | grep -v '\.env\.example$')
+if [ -n "$bad_paths" ]; then
+  echo "pre-commit: refusing to commit local config/data files:" >&2
+  echo "$bad_paths" | sed 's/^/  /' >&2
+  fail=1
+fi
+
+added=$(git diff --cached --no-color -U0 --diff-filter=ACMR | grep '^+' | grep -v '^+++')
+
+# 2. Your real values from .env must not appear anywhere in the staged changes.
+#    (Values are compared, never printed.)
+if [ -f "$root/.env" ]; then
+  vals=$(mktemp)
+  grep -E '^(DISCOGS_TOKEN|NTFY_TOPIC)=' "$root/.env" | cut -d= -f2- | tr -d "\"' \r" | awk 'length($0) >= 8' > "$vals"
+  if [ -s "$vals" ] && printf '%s\n' "$added" | grep -qF -f "$vals"; then
+    echo "pre-commit: staged changes contain your DISCOGS_TOKEN or NTFY_TOPIC from .env (value not shown)." >&2
+    fail=1
+  fi
+  rm -f "$vals"
+fi
+
+# 3. Token-shaped strings: a filled-in DISCOGS_TOKEN=, or a 40-character token next to "discogs"/"token".
+if printf '%s\n' "$added" | grep -qE '^\+[[:space:]]*DISCOGS_TOKEN[[:space:]]*=[[:space:]]*[^[:space:]#]'; then
+  echo "pre-commit: a DISCOGS_TOKEN value is being committed. Keep it in .env (git-ignored)." >&2
+  fail=1
+fi
+if printf '%s\n' "$added" | grep -iE '(discogs|token)' | grep -qE '[A-Za-z0-9]{40}'; then
+  echo "pre-commit: a 40-character token-like string appears next to 'discogs'/'token'. If it's a real token, remove it." >&2
+  fail=1
+fi
+
+# 4. gitleaks, when installed (CI always runs it).
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks protect --staged --redact --no-banner --config "$root/.gitleaks.toml" || fail=1
+fi
+
+[ "$fail" -eq 0 ] || { echo "pre-commit: commit blocked." >&2; exit 1; }

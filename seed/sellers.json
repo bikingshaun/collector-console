@@ -1,0 +1,6 @@
+{
+  "schema_version": 1,
+  "notes": "Default curated sellers for a fresh install. Placeholder: the default list of global stores is chosen and verified in acceptance criterion F1.",
+  "sellers": [],
+  "excluded": []
+}

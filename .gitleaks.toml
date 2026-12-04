@@ -1,0 +1,10 @@
+# gitleaks: default rules plus a Discogs personal access token rule.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "discogs-token"
+description = "Discogs personal access token"
+regex = '''(?i)(discogs|token)[^\n]{0,40}?['"=:\s]([A-Za-z0-9]{40})\b'''
+secretGroup = 2
+keywords = ["discogs", "token"]

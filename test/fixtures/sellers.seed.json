@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "snapshot_date": "2026-11-23",
+  "notes": "Test fixture only; not the shipped default list.",
+  "sellers": [
+    {
+      "username": "recordmule", "display_name": "Record Mule", "tier": "go_to", "rank": 1,
+      "location": "Monterey, CA", "local": false, "vinyl_listed": 38937, "rating_pct": 99.8, "rating_count": 85919,
+      "stock_profile": "mostly new / sealed",
+      "shipping": { "model": "flat_unlimited", "us_flat_usd": 7.5, "free_over_usd": null },
+      "best_for": ["new reissues"], "caveats": ["Not a source for original/early pressings"]
+    },
+    {
+      "username": "OmegaMusic", "display_name": "Omega Music", "tier": "local", "rank": 1,
+      "location": "Example City, US", "local": true, "vinyl_listed": 7209, "rating_pct": 99.8, "rating_count": 19232,
+      "stock_profile": "new + used",
+      "shipping": { "model": "per_item", "free_over_usd": 100 },
+      "best_for": ["all-rounder"], "caveats": []
+    },
+    {
+      "username": "examplespecialist", "display_name": "Example Specialist", "tier": "specialist", "rank": 1,
+      "location": "Example Town, US", "local": false,
+      "shipping": { "model": "per_order", "free_over_usd": null }
+    }
+  ],
+  "excluded": [{ "username": "exampleexcluded", "reason": "Test fixture" }]
+}

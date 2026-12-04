@@ -1,0 +1,69 @@
+/*
+ * Collector Console look: a dark hi-fi faceplate. Cover art carries the colour;
+ * the chrome stays charcoal with brushed-metal edges, amber "VFD" readouts and
+ * small LEDs for state.
+ */
+:root {
+  --bg: #0b0a08;
+  --panel: #15130f;
+  --panel-2: #1c1a15;
+  --line: #2b2720;
+  --metal-hi: #3a362e;
+  --metal-lo: #0f0e0b;
+  --text: #ece6d8;
+  --muted: #968d7b;
+  --amber: #f2a93b;
+  --amber-glow: rgb(242 169 59 / 0.35);
+  --green: #7cc47a;
+  --red: #e2685a;
+  --radius: 10px;
+  --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif;
+  --font-readout: ui-monospace, 'SF Mono', Menlo, monospace;
+  color-scheme: dark;
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+body {
+  min-height: 100vh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background:
+    radial-gradient(1200px 500px at 50% -200px, #1d1912 0%, transparent 70%),
+    var(--bg);
+}
+button, a, input, [role='slider'], [role='tab'] {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation; /* no double-tap zoom on the iPad */
+}
+button { font: inherit; color: inherit; cursor: pointer; user-select: none; -webkit-user-select: none; }
+button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+input { font: inherit; }
+img { -webkit-user-drag: none; }
+
+/* Faceplate label: small, tracked, uppercase */
+.plate-label {
+  font-size: 10.5px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); font-weight: 600;
+}
+/* Amber readout */
+.readout {
+  font-family: var(--font-readout); color: var(--amber); text-shadow: 0 0 8px var(--amber-glow);
+  font-variant-numeric: tabular-nums;
+}
+/* Status LED */
+.led {
+  display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #3b352b;
+  box-shadow: inset 0 1px 1px rgb(0 0 0 / 0.6);
+}
+.led.on { background: var(--amber); box-shadow: 0 0 6px var(--amber), inset 0 -1px 1px rgb(0 0 0 / 0.3); }
+.led.green { background: var(--green); box-shadow: 0 0 6px var(--green); }
+.led.red { background: var(--red); box-shadow: 0 0 6px var(--red); }
+
+/* Panels get a brushed edge */
+.faceplate {
+  background: linear-gradient(180deg, #1b1913 0%, #121009 100%);
+  border-bottom: 1px solid #000;
+  box-shadow: inset 0 1px 0 var(--metal-hi), 0 1px 0 #24211b;
+}
