@@ -58,9 +58,10 @@ export function registerSellers(
           .prepare(
             `SELECT sl.seller, COUNT(DISTINCT sl.want_release_id) AS wants,
                     COUNT(DISTINCT CASE WHEN sl.exact=1 THEN sl.want_release_id END) AS exact
-             FROM seller_listings sl JOIN want_items w ON w.release_id = sl.want_release_id GROUP BY sl.seller COLLATE NOCASE`,
+             FROM seller_listings sl JOIN want_items w ON w.release_id = sl.want_release_id
+             WHERE sl.currency = ? GROUP BY sl.seller COLLATE NOCASE`,
           )
-          .all() as { seller: string; wants: number; exact: number }[]
+          .all(getSettings(db).currency) as { seller: string; wants: number; exact: number }[]
       ).map((r) => [r.seller.toLowerCase(), r]),
     );
     return listSellers(db).map((s) => ({
@@ -73,6 +74,7 @@ export function registerSellers(
   app.get('/api/sellers/status', async () => ({
     ...sellerSyncState(),
     intervalHours: getSettings(db).sellerSyncIntervalHours,
+    currency: getSettings(db).currency,
     last: db.prepare(`SELECT * FROM sync_runs WHERE kind='sellers' ORDER BY id DESC LIMIT 1`).get() ?? null,
   }));
 
@@ -124,6 +126,12 @@ export function registerSellers(
     return w ?? { exact: [], other: [], best: null };
   });
 
-  /** Run now if due (called when a Discogs sync finishes). */
-  return { refreshSellersIfDue: () => refreshSellersIfDue() };
+  return {
+    /** Run now if due (called when a Discogs sync finishes). */
+    refreshSellersIfDue: () => refreshSellersIfDue(),
+    /** Run now regardless (after a currency or country change). */
+    refreshSellersNow: () => {
+      if (isConnected(acct)) run().catch((e) => log(`[sellers] refresh crashed: ${e}`));
+    },
+  };
 }

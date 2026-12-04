@@ -204,6 +204,16 @@ const migrations: string[] = [
     PRIMARY KEY (account_id, key)
   );
   `,
+  `
+  -- Prices in the user's own currency. A ceiling remembers the currency it was
+  -- set in, so it is never compared with prices in another currency.
+  ALTER TABLE want_settings ADD COLUMN ceiling_currency TEXT;
+  -- Seller listings are stored converted to the user's currency (Discogs' own
+  -- rate); the seller's original price is kept alongside.
+  ALTER TABLE seller_listings ADD COLUMN orig_price REAL;
+  ALTER TABLE seller_listings ADD COLUMN orig_currency TEXT;
+  ALTER TABLE seller_listings ADD COLUMN orig_shipping REAL;
+  `,
 ];
 
 export type DB = Database.Database;

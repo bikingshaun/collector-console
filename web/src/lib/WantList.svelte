@@ -41,6 +41,8 @@
     cover: string | null;
     tier: 'essential' | 'high' | 'when_ready' | null;
     ceiling: number | null;
+    ceiling_currency: string | null;
+    ceiling_mismatch: boolean;
     lowest: number | null;
     currency: string | null;
     num_for_sale: number | null;
@@ -55,6 +57,7 @@
     sweeping: boolean;
     ntfyConfigured: boolean;
     currency: string;
+    shopUrl: string;
     intervalHours: number;
     last: { finished_at: string | null; status: string; items: number; remote_total: number; error: string | null } | null;
     unseenAlerts: number;
@@ -76,7 +79,6 @@
     { id: 'when_ready', label: 'When Ready' },
   ] as const;
   const SELLER_TIER: Record<string, string> = { go_to: 'Go-to', local: 'Local', specialist: 'Specialist' };
-  const SHOP_US = 'https://www.discogs.com/sell/mywants?ships_from=United+States&sort=price%2Casc';
 
   let wants = $state<Want[]>([]);
   let status = $state<PriceStatus | null>(null);
@@ -157,7 +159,9 @@
       const r = await api<{ tier: Want['tier']; ceiling: number | null }>(`/api/wants/${w.release_id}`, { method: 'PUT', json: patch });
       w.tier = r.tier;
       w.ceiling = r.ceiling;
-      w.under = w.ceiling != null && w.lowest != null && w.lowest <= w.ceiling;
+      w.ceiling_currency = r.ceiling == null ? null : (status?.currency ?? w.currency);
+      w.ceiling_mismatch = w.ceiling != null && w.currency != null && w.ceiling_currency !== w.currency;
+      w.under = w.ceiling != null && w.lowest != null && !w.ceiling_mismatch && w.lowest <= w.ceiling;
       error = '';
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -198,7 +202,7 @@
       </button>
     </div>
     {#if status?.unseenAlerts}<button class="pill alert" onclick={markSeen}>{status.unseenAlerts} new · mark seen</button>{/if}
-    <a class="pill" href={SHOP_US} target="_blank" rel="noreferrer">Shop US sellers ↗</a>
+    <a class="pill" href={status?.shopUrl ?? 'https://www.discogs.com/sell/mywants'} target="_blank" rel="noreferrer">Shop my wants ↗</a>
     <button class="pill" onclick={checkNow} disabled={status?.sweeping}>Check prices</button>
   </div>
   <p class="status muted">
@@ -223,7 +227,11 @@
         <div class="nums">
           <span class="lo" title="Lowest asking price worldwide">{money(w.lowest, w.currency)}<span class="tr">{trend(w)}</span></span>
           <span class="muted">{w.num_for_sale == null ? 'not checked' : `${w.num_for_sale} for sale`}</span>
-          {#if w.ceiling != null}<span class="ceil-tag">≤ {money(w.ceiling, w.currency)}</span>{/if}
+          {#if w.ceiling != null}
+            <span class="ceil-tag" class:stale={w.ceiling_mismatch} title={w.ceiling_mismatch ? 'Set in another currency: re-enter it to alert again' : ''}
+              >≤ {money(w.ceiling, w.ceiling_currency ?? w.currency)}{#if w.ceiling_mismatch} ⚠{/if}</span
+            >
+          {/if}
         </div>
         {#if w.curated?.best}
           {@const b = w.curated.best}
@@ -328,10 +336,17 @@
           onchange={(e) => ceilingInput(open, e.currentTarget.value)}
           onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
         />
+        <span class="muted small">{status?.currency ?? ''}</span>
       </label>
+      {#if open.ceiling_mismatch}
+        <p class="warn small">
+          This ceiling was set in {open.ceiling_currency}, but prices are now in {open.currency}, so it won't alert. Enter it
+          again in {open.currency}.
+        </p>
+      {/if}
     </div>
     <div class="links">
-      <a class="pill" href={open.listing} target="_blank" rel="noreferrer">US listings on Discogs ↗</a>
+      <a class="pill" href={open.listing} target="_blank" rel="noreferrer">Listings on Discogs ↗</a>
       <a class="pill ghost" href={`https://www.discogs.com/release/${open.release_id}`} target="_blank" rel="noreferrer">Release page ↗</a>
     </div>
 
@@ -492,4 +507,5 @@
     .od { grid-column: 1 / -1; grid-row: 2; }
     .ceil { margin-left: 0; }
   }
+  .ceil-tag.stale { opacity: 0.6; text-decoration: line-through; }
 </style>

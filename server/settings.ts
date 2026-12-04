@@ -37,7 +37,9 @@ type Key =
   | 'ntfy_topic'
   | 'sync_interval_hours'
   | 'price_interval_hours'
-  | 'seller_interval_hours';
+  | 'seller_interval_hours'
+  | 'seller_ships_from'
+  | 'sellers_seeded';
 
 export function readSetting(db: DB, key: Key, account = ACCOUNT_ID): string | null {
   return (db.prepare(`SELECT value FROM settings WHERE account_id=? AND key=?`).pluck().get(account, key) as string | null) ?? null;
@@ -84,7 +86,12 @@ export interface Settings {
   syncIntervalHours: number;
   priceCheckIntervalHours: number;
   sellerSyncIntervalHours: number;
+  /** Which curated-seller listings count: any that ship to you, or only ones in your country. */
+  sellerShipsFrom: SellerShipsFrom;
 }
+
+export const SHIPS_FROM = ['anywhere', 'my_country'] as const;
+export type SellerShipsFrom = (typeof SHIPS_FROM)[number];
 
 const numSetting = (db: DB, key: Key) => {
   const v = Number(readSetting(db, key));
@@ -103,6 +110,7 @@ export function getSettings(db: DB): Settings {
     syncIntervalHours: e.syncIntervalHours ?? numSetting(db, 'sync_interval_hours') ?? DEFAULTS.syncIntervalHours,
     priceCheckIntervalHours: e.priceCheckIntervalHours ?? numSetting(db, 'price_interval_hours') ?? DEFAULTS.priceCheckIntervalHours,
     sellerSyncIntervalHours: e.sellerSyncIntervalHours ?? numSetting(db, 'seller_interval_hours') ?? DEFAULTS.sellerSyncIntervalHours,
+    sellerShipsFrom: readSetting(db, 'seller_ships_from') === 'my_country' ? 'my_country' : 'anywhere',
   };
 }
 
@@ -155,6 +163,7 @@ export interface SettingsPatch {
   syncIntervalHours?: number;
   priceCheckIntervalHours?: number;
   sellerSyncIntervalHours?: number;
+  sellerShipsFrom?: string;
 }
 
 /** Save what the settings screen sends. Throws with a readable message on bad input. */
@@ -184,6 +193,10 @@ export function updateSettings(db: DB, p: SettingsPatch) {
   hours('sync_interval_hours', p.syncIntervalHours, 'Sync interval');
   hours('price_interval_hours', p.priceCheckIntervalHours, 'Price check interval');
   hours('seller_interval_hours', p.sellerSyncIntervalHours, 'Seller refresh interval');
+  if (p.sellerShipsFrom !== undefined) {
+    if (!SHIPS_FROM.includes(p.sellerShipsFrom as SellerShipsFrom)) throw new Error(`Seller matching must be one of ${SHIPS_FROM.join(', ')}`);
+    writeSetting(db, 'seller_ships_from', p.sellerShipsFrom);
+  }
   return publicSettings(db);
 }
 
@@ -221,7 +234,8 @@ export function guessCountry(location: string | null | undefined): string | null
   // "Springfield, IL", "Austin, TX 78701": a two-letter US state written in capitals
   if (US_STATES.has(last.split(/\s+/)[0]) && /^[A-Z]{2}(\s+\d{5})?$/.test(last)) return 'United States';
   if (/^(usa|u\.s\.a?\.?|us|united states( of america)?|america)$/i.test(last)) return 'United States';
-  if (/^(uk|u\.k\.|england|scotland|wales|great britain|united kingdom)$/i.test(last)) return 'UK';
+  // Discogs' own country names, as listings use them in ships_from.
+  if (/^(uk|u\.k\.|england|scotland|wales|northern ireland|great britain|united kingdom)$/i.test(last)) return 'United Kingdom';
   return last;
 }
 

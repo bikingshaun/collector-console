@@ -103,7 +103,7 @@ test('D2: a good token fills in username, currency, location and country from Di
   assert.equal(s.username, 'alice');
   assert.equal(s.currency, 'GBP');
   assert.equal(s.location, 'Leeds, UK');
-  assert.equal(s.country, 'UK');
+  assert.equal(s.country, 'United Kingdom');
   assert.equal(s.needsSetup, false);
   assert.ok(settings.isConnected(acct));
 });

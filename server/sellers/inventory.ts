@@ -1,6 +1,6 @@
 import type { DB } from '../db.js';
 import type { Pagination } from '../discogs/client.js';
-import type { Account } from '../settings.js';
+import { getSettings, type Account, type SellerShipsFrom } from '../settings.js';
 import { cleanArtistName } from '../discogs/sync.js';
 import { releaseVariants } from '../match/variants.js';
 import { normArtist, normTitle, scorePair, stripEdition } from '../match/normalize.js';
@@ -10,7 +10,6 @@ import { listSellers, refreshProfile, type Seller } from './registry.js';
 export const ALBUM_MATCH = 0.9;
 /** Discogs refuses pages above 100 for other users' inventories. */
 const MAX_PAGES = 100;
-const US = 'United States';
 
 export interface InventoryListing {
   id: number;
@@ -82,14 +81,32 @@ export interface Match {
   score: number;
 }
 
+export interface MatchOptions {
+  shipsFrom: SellerShipsFrom;
+  /** The user's country, in Discogs' spelling ("United States", "United Kingdom"). */
+  country: string | null;
+}
+
+/**
+ * Does this listing ship to the user? From their own country, yes. From abroad,
+ * only if Discogs quoted shipping to the user's address (it gives no quote when
+ * the seller doesn't ship there). With "my_country", foreign listings never count.
+ */
+export function shipsToUser(l: InventoryListing, o: MatchOptions): boolean {
+  const domestic = !!o.country && l.ships_from === o.country;
+  if (domestic) return true;
+  if (o.shipsFrom === 'my_country' && o.country) return false;
+  return l.shipping_price != null;
+}
+
 /**
  * Which wants does this listing satisfy? The exact pressing (same release id),
  * or another pressing of the same album (title and artist score >= 0.9).
- * Only vinyl, for sale, shipping from the US.
+ * Only vinyl, for sale, and shipping to the user.
  */
-export function matchListing(l: InventoryListing, wants: WantKey[]): Match[] {
+export function matchListing(l: InventoryListing, wants: WantKey[], o: MatchOptions): Match[] {
   if (l.status && l.status !== 'For Sale') return [];
-  if (l.ships_from && l.ships_from !== US) return [];
+  if (!shipsToUser(l, o)) return [];
   if (!isVinyl(l.release.format)) return [];
   const out: Match[] = [];
   const title = normTitle(l.release.title ?? '');
@@ -122,17 +139,22 @@ export function searchQuery(artist: string, title: string): string {
     .trim();
 }
 
-function upsert(db: DB, seller: string, l: InventoryListing, m: Match, now: string) {
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+function upsert(db: DB, seller: string, l: InventoryListing, m: Match, now: string, currency: string, rate: number) {
   db.prepare(
     `INSERT INTO seller_listings (listing_id, want_release_id, seller, release_id, exact, score, description, format, year,
-       condition, sleeve_condition, comments, price, currency, shipping, ships_from, posted, uri, thumb, first_seen, last_seen)
+       condition, sleeve_condition, comments, price, currency, shipping, ships_from, posted, uri, thumb, first_seen, last_seen,
+       orig_price, orig_currency, orig_shipping)
      VALUES (@listing_id, @want_release_id, @seller, @release_id, @exact, @score, @description, @format, @year,
-       @condition, @sleeve_condition, @comments, @price, @currency, @shipping, @ships_from, @posted, @uri, @thumb, @now, @now)
+       @condition, @sleeve_condition, @comments, @price, @currency, @shipping, @ships_from, @posted, @uri, @thumb, @now, @now,
+       @orig_price, @orig_currency, @orig_shipping)
      ON CONFLICT(listing_id, want_release_id) DO UPDATE SET
        exact=excluded.exact, score=excluded.score, description=excluded.description, format=excluded.format,
        condition=excluded.condition, sleeve_condition=excluded.sleeve_condition, comments=excluded.comments,
        price=excluded.price, currency=excluded.currency, shipping=excluded.shipping, ships_from=excluded.ships_from,
-       posted=excluded.posted, uri=excluded.uri, thumb=excluded.thumb, last_seen=excluded.last_seen`,
+       posted=excluded.posted, uri=excluded.uri, thumb=excluded.thumb, last_seen=excluded.last_seen,
+       orig_price=excluded.orig_price, orig_currency=excluded.orig_currency, orig_shipping=excluded.orig_shipping`,
   ).run({
     listing_id: l.id,
     want_release_id: m.want_release_id,
@@ -146,9 +168,12 @@ function upsert(db: DB, seller: string, l: InventoryListing, m: Match, now: stri
     condition: l.condition ?? null,
     sleeve_condition: l.sleeve_condition ?? null,
     comments: l.comments ? l.comments.slice(0, 500) : null,
-    price: l.price.value,
-    currency: l.price.currency,
-    shipping: l.shipping_price?.value ?? null,
+    price: round2(l.price.value * rate),
+    currency,
+    shipping: l.shipping_price ? round2(l.shipping_price.value * rate) : null,
+    orig_price: l.price.value,
+    orig_currency: l.price.currency,
+    orig_shipping: l.shipping_price?.value ?? null,
     ships_from: l.ships_from ?? null,
     posted: l.posted ?? null,
     uri: l.uri ?? null,
@@ -169,22 +194,82 @@ export interface SellerSyncResult {
   error: string | null;
 }
 
+/** What a seller refresh needs to know about the user; shared by every seller in one run. */
+export interface InventoryContext {
+  currency: string;
+  match: MatchOptions;
+  /** Exchange rates into the user's currency, learnt from Discogs during this run. */
+  rates: Map<string, number>;
+}
+
+export function inventoryContext(acct: Account): InventoryContext {
+  const s = getSettings(acct.db);
+  return { currency: s.currency, match: { shipsFrom: s.sellerShipsFrom, country: s.country }, rates: new Map() };
+}
+
+/**
+ * Rate from this listing's currency into the user's. Discogs converts a single
+ * listing on request (not a whole inventory), so one listing per currency is
+ * asked for and its rate reused for the rest of the run. null if it can't be had.
+ */
+async function rateFor(acct: Account, ctx: InventoryContext, l: InventoryListing, r: SellerSyncResult): Promise<number | null> {
+  const cur = l.price.currency;
+  if (cur === ctx.currency) return 1;
+  const known = ctx.rates.get(cur);
+  if (known) return known;
+  try {
+    r.requests++;
+    const one = await acct.discogs.get<{ price?: { value: number; currency: string } }>(`/marketplace/listings/${l.id}`, {
+      curr_abbr: ctx.currency,
+    });
+    if (one.price?.currency === ctx.currency && l.price.value > 0) {
+      const rate = one.price.value / l.price.value;
+      ctx.rates.set(cur, rate);
+      return rate;
+    }
+  } catch {
+    // e.g. the listing sold in the meantime; the next listing in this currency tries again.
+  }
+  return null;
+}
+
 /**
  * Match one seller's stock against the want list.
  *  full:   read the whole inventory (sellers with <= 10,000 listings)
  *  search: one inventory search per want (bigger sellers; Discogs caps paging at 100 pages)
- * Rows from earlier runs that were not seen again are removed, but only after
- * the whole pass succeeds, so a failed run never empties the matches.
+ * Matches are stored in the user's currency. Rows from earlier runs that were
+ * not seen again are removed, but only after the whole pass succeeds, so a
+ * failed run never empties the matches.
  */
-export async function syncSellerInventory(acct: Account, s: Seller, wants = wantKeys(acct.db)): Promise<SellerSyncResult> {
+export async function syncSellerInventory(
+  acct: Account,
+  s: Seller,
+  wants = wantKeys(acct.db),
+  ctx: InventoryContext = inventoryContext(acct),
+): Promise<SellerSyncResult> {
   const { db } = acct;
   const started = new Date().toISOString();
   const mode: 'full' | 'search' = s.inventory_mode === 'full' ? 'full' : 'search';
   const r: SellerSyncResult = { seller: s.username, mode, requests: 0, scanned: 0, matches: 0, error: null };
-  const seen = (l: InventoryListing, ms: Match[]) => {
-    for (const m of ms) upsert(db, s.username, l, m, started);
-    r.matches += ms.length;
+
+  /** Match a page of listings, convert the matches' prices, store them. */
+  const handle = async (listings: InventoryListing[], against: WantKey[]) => {
+    const found: { l: InventoryListing; ms: Match[]; rate: number }[] = [];
+    for (const l of listings) {
+      r.scanned++;
+      const ms = matchListing(l, against, ctx.match);
+      if (!ms.length) continue;
+      const rate = await rateFor(acct, ctx, l, r);
+      if (rate !== null) found.push({ l, ms, rate }); // never store a price in the wrong currency
+    }
+    db.transaction(() => {
+      for (const { l, ms, rate } of found) {
+        for (const m of ms) upsert(db, s.username, l, m, started, ctx.currency, rate);
+        r.matches += ms.length;
+      }
+    })();
   };
+
   try {
     if (!wants.length) {
       // Nothing to look for; just clear old matches.
@@ -197,12 +282,7 @@ export async function syncSellerInventory(acct: Account, s: Seller, wants = want
           sort_order: 'desc',
         });
         r.requests++;
-        db.transaction(() => {
-          for (const l of body.listings ?? []) {
-            r.scanned++;
-            seen(l, matchListing(l, wants));
-          }
-        })();
+        await handle(body.listings ?? [], wants);
         if (page >= body.pagination.pages) break;
       }
     } else {
@@ -216,13 +296,8 @@ export async function syncSellerInventory(acct: Account, s: Seller, wants = want
           sort_order: 'asc',
         });
         r.requests++;
-        db.transaction(() => {
-          for (const l of body.listings ?? []) {
-            r.scanned++;
-            // A search is for one want; only record matches for that want.
-            seen(l, matchListing(l, [w]));
-          }
-        })();
+        // A search is for one want; only record matches for that want.
+        await handle(body.listings ?? [], [w]);
       }
     }
     db.prepare(`DELETE FROM seller_listings WHERE seller=? AND last_seen < ?`).run(s.username, started);
@@ -257,6 +332,7 @@ export function syncSellers(acct: Account, log: (m: string) => void, only?: stri
     );
     const targets = listSellers(db, false).filter((s) => !only || s.username.toLowerCase() === only.toLowerCase());
     const wants = wantKeys(db);
+    const ctx = inventoryContext(acct);
     const results: SellerSyncResult[] = [];
     let error: string | null = null;
     try {
@@ -264,7 +340,7 @@ export function syncSellers(acct: Account, log: (m: string) => void, only?: stri
         progress = { seller: s0.username, index: i + 1, total: targets.length };
         await refreshProfile(acct, s0.username);
         const s = listSellers(db, false).find((x) => x.username === s0.username)!;
-        const res = await syncSellerInventory(acct, s, wants);
+        const res = await syncSellerInventory(acct, s, wants, ctx);
         results.push(res);
         log(
           `[sellers] ${s.username} (${res.mode}): ${res.matches} match(es) from ${res.scanned} listings, ${res.requests} requests` +

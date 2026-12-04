@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { isSyncing } from '../discogs/sync.js';
 import { getSettings, isConnected, type Account } from '../settings.js';
-import { curatedFor, isSweeping, listingUrl, pushAlert, sweep, TIERS, type NewAlert } from '../prices.js';
+import { curatedFor, isSweeping, listingUrl, pushAlert, shopWantsUrl, sweep, TIERS, type NewAlert } from '../prices.js';
 import { offersByWant } from '../sellers/offers.js';
 
 /** Want list with tiers, ceilings, price history and alerts. */
@@ -45,7 +45,7 @@ export function registerWants(
       .prepare(
         `SELECT w.release_id, w.date_added, w.rating, w.notes, r.title, r.artist, r.year, r.label, r.catno, r.country,
                 r.format_notes, r.genres_json, r.styles_json, r.cover_file, r.cover_url, r.thumb_url,
-                s.tier, s.ceiling,
+                s.tier, s.ceiling, s.ceiling_currency,
                 pc.lowest, pc.currency, pc.num_for_sale, pc.checked_at, pc.blocked
          FROM want_items w
          JOIN releases r USING (release_id)
@@ -74,9 +74,11 @@ export function registerWants(
       genres: JSON.parse(genres_json),
       styles: JSON.parse(styles_json),
       cover: cover_file ? `/covers/${cover_file}` : (cover_url ?? thumb_url ?? null),
-      under: r.ceiling != null && r.lowest != null && r.lowest <= r.ceiling,
+      // A ceiling counts only against prices in the currency it was set in.
+      ceiling_mismatch: r.ceiling != null && r.ceiling_currency != null && r.currency != null && r.ceiling_currency !== r.currency,
+      under: r.ceiling != null && r.lowest != null && r.lowest <= r.ceiling && (r.ceiling_currency ?? r.currency) === r.currency,
       alert: unseen.has(r.release_id),
-      listing: listingUrl(r.release_id),
+      listing: listingUrl(db, r.release_id),
       history: hist.get(r.release_id) ?? [],
       curated: (() => {
         const o = offers.get(r.release_id);
@@ -90,8 +92,13 @@ export function registerWants(
     async (req, reply) => {
       const id = Number(req.params.id);
       if (!db.prepare(`SELECT 1 FROM want_items WHERE release_id=?`).get(id)) return reply.code(404).send({ error: 'Not on the want list' });
-      const cur = (db.prepare(`SELECT tier, ceiling FROM want_settings WHERE release_id=?`).get(id) as any) ?? { tier: null, ceiling: null };
+      const cur = (db.prepare(`SELECT tier, ceiling, ceiling_currency FROM want_settings WHERE release_id=?`).get(id) as any) ?? {
+        tier: null,
+        ceiling: null,
+        ceiling_currency: null,
+      };
       let { tier, ceiling } = cur;
+      let ceilingCurrency: string | null = cur.ceiling_currency;
       if ('tier' in req.body) {
         if (req.body.tier !== null && !TIERS.includes(req.body.tier as any)) return reply.code(400).send({ error: 'Unknown tier' });
         tier = req.body.tier;
@@ -103,12 +110,14 @@ export function registerWants(
           const n = Math.round(Number(c) * 100) / 100;
           if (!Number.isFinite(n) || n <= 0) return reply.code(400).send({ error: 'Ceiling must be a positive amount' });
           ceiling = n;
+          ceilingCurrency = getSettings(db).currency; // a ceiling is in the currency it was typed in
         }
       }
       db.prepare(
-        `INSERT INTO want_settings (release_id, tier, ceiling, updated_at) VALUES (?, ?, ?, ?)
-         ON CONFLICT(release_id) DO UPDATE SET tier=excluded.tier, ceiling=excluded.ceiling, updated_at=excluded.updated_at`,
-      ).run(id, tier, ceiling, new Date().toISOString());
+        `INSERT INTO want_settings (release_id, tier, ceiling, ceiling_currency, updated_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(release_id) DO UPDATE SET tier=excluded.tier, ceiling=excluded.ceiling,
+           ceiling_currency=excluded.ceiling_currency, updated_at=excluded.updated_at`,
+      ).run(id, tier, ceiling, ceiling === null ? null : ceilingCurrency, new Date().toISOString());
       return { ok: true, tier, ceiling };
     },
   );
@@ -152,11 +161,18 @@ export function registerWants(
     sweeping: isSweeping(),
     ntfyConfigured: !!getSettings(db).ntfyTopic,
     currency: getSettings(db).currency,
+    shopUrl: shopWantsUrl(db),
     intervalHours: getSettings(db).priceCheckIntervalHours,
     last: db.prepare(`SELECT * FROM sync_runs WHERE kind='prices' ORDER BY id DESC LIMIT 1`).get() ?? null,
     unseenAlerts: db.prepare(`SELECT COUNT(*) FROM price_alerts WHERE seen_at IS NULL`).pluck().get(),
   }));
 
-  /** Run now if due (called when a Discogs sync finishes). */
-  return { checkPricesIfDue: () => checkPricesIfDue() };
+  return {
+    /** Run now if due (called when a Discogs sync finishes). */
+    checkPricesIfDue: () => checkPricesIfDue(),
+    /** Run now regardless (after a currency change). */
+    checkPricesNow: () => {
+      if (isConnected(acct)) runSweep().catch((e) => log(`[prices] sweep crashed: ${e}`));
+    },
+  };
 }

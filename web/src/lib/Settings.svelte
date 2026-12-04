@@ -14,6 +14,7 @@
     syncIntervalHours: number;
     priceCheckIntervalHours: number;
     sellerSyncIntervalHours: number;
+    sellerShipsFrom: 'anywhere' | 'my_country';
     locked: string[];
     currencies: string[];
   };
@@ -21,7 +22,15 @@
   let { onChanged }: { onChanged: () => void } = $props();
 
   let s = $state<S | null>(null);
-  let form = $state({ currency: 'USD', country: '', ntfyTopic: '', syncIntervalHours: 6, priceCheckIntervalHours: 6, sellerSyncIntervalHours: 24 });
+  let form = $state({
+    currency: 'USD',
+    country: '',
+    sellerShipsFrom: 'anywhere',
+    ntfyTopic: '',
+    syncIntervalHours: 6,
+    priceCheckIntervalHours: 6,
+    sellerSyncIntervalHours: 24,
+  });
   let saving = $state(false);
   let message = $state('');
   let error = $state('');
@@ -38,6 +47,7 @@
     form = {
       currency: x.currency,
       country: x.country ?? '',
+      sellerShipsFrom: x.sellerShipsFrom,
       ntfyTopic: x.ntfyTopic ?? '',
       syncIntervalHours: x.syncIntervalHours,
       priceCheckIntervalHours: x.priceCheckIntervalHours,
@@ -56,6 +66,7 @@
     const patch: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(form)) if (!isLocked(k)) patch[k] = typeof v === 'string' ? v.trim() || null : Number(v);
     if (!isLocked('currency')) patch.currency = form.currency;
+    patch.sellerShipsFrom = form.sellerShipsFrom;
     try {
       fill(await api<S>('/api/settings', { method: 'PUT', json: patch }));
       message = 'Saved.';
@@ -133,7 +144,22 @@
           <span>Country you buy from</span>
           <input type="text" bind:value={form.country} placeholder="e.g. United States" maxlength="64" />
         </label>
-        <p class="hint">Guessed from your Discogs location; used for matching sellers who ship to you.</p>
+        <label>
+          <span>Curated sellers to match</span>
+          <select bind:value={form.sellerShipsFrom}>
+            <option value="anywhere">Any that ship to me</option>
+            <option value="my_country">Only in {form.country || 'my country'}</option>
+          </select>
+        </label>
+        <p class="hint">
+          <b>Set Country to match the shipping address on your Discogs account.</b> Shipping quotes come from Discogs and are
+          always for that address, so a different country here would mix up delivered prices.
+        </p>
+        <p class="hint">
+          Your country is guessed from your Discogs location. "Any that ship to me" uses Discogs' shipping quote: a seller
+          abroad with no quote doesn't ship to you. Prices from sellers in other currencies are converted at Discogs' rate.
+          Changing currency or these options re-checks prices and seller stock.
+        </p>
       </section>
 
       <section>

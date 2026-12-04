@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { DB } from '../db.js';
 import { DiscogsError } from '../discogs/client.js';
-import type { Account } from '../settings.js';
+import { readSetting, writeSetting, type Account } from '../settings.js';
 import type { Shipping } from './landed.js';
 
 export const SELLER_TIERS = ['go_to', 'local', 'specialist', 'excluded'] as const;
@@ -49,11 +49,16 @@ export function findSeedFile(): string | null {
 }
 
 /**
- * Load the seed into an empty sellers table. Never runs again once any seller
- * exists, so edits made in the console are never overwritten.
+ * Load the default sellers once per install. A flag records that it happened, so
+ * edits are never overwritten and sellers the user removed (even all of them)
+ * never come back on a restart or upgrade.
  */
 export function importSeedIfEmpty(db: DB, file = findSeedFile(), log: (m: string) => void = () => {}): number {
-  if ((db.prepare(`SELECT COUNT(*) FROM sellers`).pluck().get() as number) > 0) return 0;
+  if (readSetting(db, 'sellers_seeded')) return 0;
+  if ((db.prepare(`SELECT COUNT(*) FROM sellers`).pluck().get() as number) > 0) {
+    writeSetting(db, 'sellers_seeded', 1);
+    return 0;
+  }
   if (!file) {
     log('[sellers] no seed/sellers.json found; starting with an empty registry');
     return 0;
@@ -105,6 +110,7 @@ export function importSeedIfEmpty(db: DB, file = findSeedFile(), log: (m: string
       }).changes;
     }
   })();
+  if (n > 0) writeSetting(db, 'sellers_seeded', 1);
   log(`[sellers] imported ${n} sellers from ${path.basename(file)}`);
   return n;
 }

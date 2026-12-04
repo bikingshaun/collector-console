@@ -93,8 +93,9 @@ their section.
   `[auto]` seed-shape test
 - **F2** Users add a seller by Discogs username (validated via `/users/{name}`), remove, re-tier,
   edit shipping model. Removed defaults stay removed after restart/upgrade. `[auto]`
-- **F3** Matching filter uses the user's settings, not hard-coded US: ships-from filter configurable
-  (any / a country list); prices shown in the user's currency. Default matches today's behaviour. `[auto]`
+- **F3** Matching uses the user's settings, not a hard-coded US: by default any curated seller that
+  ships to the user (their own country, or abroad with a Discogs shipping quote to their address),
+  or optionally only sellers in their country. Discogs links follow the same choice. `[auto]`
 - **F4** Landed cost uses Discogs' shipping quote for the token owner when present, else the curated
   model (unchanged). `[auto]` (existing)
 

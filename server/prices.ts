@@ -11,9 +11,18 @@ interface MarketStats {
   blocked_from_sale: boolean;
 }
 
-/** Discogs listings for a release: US sellers only, cheapest first. */
-export const listingUrl = (release_id: number) =>
-  `https://www.discogs.com/sell/release/${release_id}?ships_from=United+States&sort=price%2Casc`;
+/** Discogs' "ships from" filter, when the user only wants sellers in their own country. */
+function shipsFromParam(db: DB): string {
+  const s = getSettings(db);
+  return s.sellerShipsFrom === 'my_country' && s.country ? `ships_from=${encodeURIComponent(s.country).replace(/%20/g, '+')}&` : '';
+}
+
+/** Discogs listings for a release, cheapest first (only the user's country if they chose that). */
+export const listingUrl = (db: DB, release_id: number) =>
+  `https://www.discogs.com/sell/release/${release_id}?${shipsFromParam(db)}sort=price%2Casc`;
+
+/** Every want-list release for sale on Discogs, cheapest first. */
+export const shopWantsUrl = (db: DB) => `https://www.discogs.com/sell/mywants?${shipsFromParam(db)}sort=price%2Casc`;
 
 export interface NewAlert {
   id: number;
@@ -64,7 +73,11 @@ export async function checkRelease(acct: Account, release_id: number): Promise<N
     `INSERT INTO price_checks (release_id, checked_at, lowest, currency, num_for_sale, blocked) VALUES (?, ?, ?, ?, ?, ?)`,
   ).run(release_id, now, lowest, currency, s.num_for_sale ?? 0, s.blocked_from_sale ? 1 : 0);
 
-  const ceiling = (db.prepare(`SELECT ceiling FROM want_settings WHERE release_id=?`).pluck().get(release_id) as number | null) ?? null;
+  const set = db.prepare(`SELECT ceiling, ceiling_currency FROM want_settings WHERE release_id=?`).get(release_id) as
+    | { ceiling: number | null; ceiling_currency: string | null }
+    | undefined;
+  // A ceiling set in another currency is never compared with these prices.
+  const ceiling = set?.ceiling != null && (set.ceiling_currency ?? currency) === currency ? set.ceiling : null;
   const last = db
     .prepare(`SELECT price, ceiling FROM price_alerts WHERE release_id=? ORDER BY id DESC LIMIT 1`)
     .get(release_id) as { price: number; ceiling: number } | undefined;
@@ -107,8 +120,8 @@ export async function pushAlert(db: DB, a: NewAlert): Promise<void> {
       body: JSON.stringify({
         topic,
         title: `${a.artist} – ${a.title}`,
-        message: `${money(a.price, a.currency)} lowest (ceiling ${money(a.ceiling, a.currency)}), ${a.num_for_sale} for sale.${curatedLine} Tap to open the US listings.`,
-        click: listingUrl(a.release_id),
+        message: `${money(a.price, a.currency)} lowest (ceiling ${money(a.ceiling, a.currency)}), ${a.num_for_sale} for sale.${curatedLine} Tap to open the listings.`,
+        click: listingUrl(db, a.release_id),
         actions: c?.uri ? [{ action: 'view', label: `Open ${c.seller}`, url: c.uri }] : undefined,
         tags: ['cd', 'moneybag'],
         priority: 4,

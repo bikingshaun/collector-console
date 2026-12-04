@@ -103,22 +103,23 @@ const L = (id: number, rel: number, artist: string, title: string, price: number
 
 test('a listing matches its exact pressing and other pressings of the same album', () => {
   const wants = wantKeys(db);
+  const US = { shipsFrom: 'my_country' as const, country: 'United States' };
   // Exact for want 100, another pressing of the same album for want 300.
-  assert.deepEqual(matchListing(L(1, 100, 'Rush', 'Moving Pictures', 30) as any, wants), [
+  assert.deepEqual(matchListing(L(1, 100, 'Rush', 'Moving Pictures', 30) as any, wants, US), [
     { want_release_id: 100, exact: true, score: 1 },
     { want_release_id: 300, exact: false, score: 1 },
   ]);
-  const other = matchListing(L(2, 999, 'Rush', 'Moving Pictures', 25) as any, wants);
+  const other = matchListing(L(2, 999, 'Rush', 'Moving Pictures', 25) as any, wants, US);
   assert.deepEqual(other.map((m) => [m.want_release_id, m.exact]), [[100, false], [300, false]]);
-  assert.equal(matchListing(L(3, 998, 'Rush', 'Permanent Waves', 25) as any, wants).length, 0);
+  assert.equal(matchListing(L(3, 998, 'Rush', 'Permanent Waves', 25) as any, wants, US).length, 0);
   // A 7" single named after the album is not another pressing of it.
   assert.equal(
-    matchListing(L(6, 997, 'Rush', 'Moving Pictures', 5, { release: { id: 997, artist: 'Rush', title: 'Moving Pictures', format: '7", Single, Promo' } }) as any, wants).length,
+    matchListing(L(6, 997, 'Rush', 'Moving Pictures', 5, { release: { id: 997, artist: 'Rush', title: 'Moving Pictures', format: '7", Single, Promo' } }) as any, wants, US).length,
     0,
   );
-  assert.equal(matchListing(L(4, 100, 'Rush', 'Moving Pictures', 25, { ships_from: 'Japan' }) as any, wants).length, 0);
+  assert.equal(matchListing(L(4, 100, 'Rush', 'Moving Pictures', 25, { ships_from: 'Japan' }) as any, wants, US).length, 0);
   assert.equal(
-    matchListing(L(5, 100, 'Rush', 'Moving Pictures', 25, { release: { id: 100, artist: 'Rush', title: 'Moving Pictures', format: 'CD, Album' } }) as any, wants).length,
+    matchListing(L(5, 100, 'Rush', 'Moving Pictures', 25, { release: { id: 100, artist: 'Rush', title: 'Moving Pictures', format: 'CD, Album' } }) as any, wants, US).length,
     0,
   );
 });

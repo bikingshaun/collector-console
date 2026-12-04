@@ -158,7 +158,13 @@ app.get('/api/settings', async () => publicSettings(db));
 
 app.put<{ Body: SettingsPatch }>('/api/settings', async (req, reply) => {
   try {
+    const before = getSettings(db);
     const out = updateSettings(db, req.body ?? {});
+    // New currency: re-price everything. New country or matching rule: re-match seller stock.
+    if (out.currency !== before.currency) wants.checkPricesNow();
+    if (out.currency !== before.currency || out.country !== before.country || out.sellerShipsFrom !== before.sellerShipsFrom) {
+      sellers.refreshSellersNow();
+    }
     broadcast({ type: 'library_changed' });
     return out;
   } catch (e) {

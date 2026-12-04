@@ -47,6 +47,7 @@
     running: boolean;
     progress: { seller: string; index: number; total: number } | null;
     intervalHours: number;
+    currency: string;
     last: { finished_at: string | null; status: string; error: string | null } | null;
   };
 
@@ -128,8 +129,12 @@
   });
 
   const nf = new Intl.NumberFormat('en-US');
+  /** Sellers' published shipping figures are in USD. */
   const usd = (v: number | null | undefined) =>
     v == null ? '' : new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(v);
+  /** Offers and baskets are in the user's currency. */
+  const money = (v: number | null | undefined) =>
+    v == null ? '' : new Intl.NumberFormat('en-US', { style: 'currency', currency: status?.currency ?? 'USD' }).format(v);
 
   function shippingText(s: Shipping): string {
     const parts: string[] = [];
@@ -403,11 +408,11 @@
       {#if stock?.basket}
         {@const b = stock.basket}
         <div class="sb">
-          <div class="readout">{usd(b.basket.total)}</div>
+          <div class="readout">{money(b.basket.total)}</div>
           <div class="muted small">
-            {b.basket.items} records in one order{#if b.basket.free} · free shipping{:else} · {usd(b.basket.shipping)} shipping{#if b.basket.estimate} est.{/if}{/if}
+            {b.basket.items} records in one order{#if b.basket.free} · free shipping{:else} · {money(b.basket.shipping)} shipping{#if b.basket.estimate} est.{/if}{/if}
           </div>
-          {#if b.basket.toFree != null}<div class="muted small">{usd(b.basket.toFree)} more for free shipping</div>{/if}
+          {#if b.basket.toFree != null}<div class="muted small">{money(b.basket.toFree)} more for free shipping</div>{/if}
         </div>
       {/if}
     </div>
@@ -430,8 +435,8 @@
                     {#if !o.exact}<span class="muted desc">{o.description}</span>{/if}
                   </span>
                   <span class="cp">
-                    <span class="readout">{usd(o.landed)}</span>
-                    <span class="muted tiny">{usd(o.price)} + {o.free_shipping ? 'free' : usd(o.shipping)}{#if o.shipping_estimate} est.{/if} ↗</span>
+                    <span class="readout">{money(o.landed)}</span>
+                    <span class="muted tiny">{money(o.price)} + {o.free_shipping ? 'free' : money(o.shipping)}{#if o.shipping_estimate} est.{/if} ↗</span>
                   </span>
                 </a>
               {/each}

@@ -44,6 +44,12 @@ Node 24 is keg-only Homebrew on the Mini: `export PATH=/opt/homebrew/opt/node@24
   the token to `https://api.discogs.com`. Tests use `new RequestQueue(0)` for no rate-limit wait.
 - Price and seller schedulers wait while a Discogs sync runs, so the sync estimate stays honest;
   when a sync finishes, `afterSyncJobs` in `index.ts` starts them if they're due.
+- Prices are in the user's currency. Want-list stats use `curr_abbr`; seller inventories don't convert,
+  so one listing per foreign currency is converted via `/marketplace/listings/{id}?curr_abbr=` and that
+  rate reused (`rateFor` in `sellers/inventory.ts`). Ceilings store `ceiling_currency`.
+- Discogs shipping quotes are always for the address on the token owner's Discogs account; the
+  app's Country setting can't change them (it only decides what counts as "domestic").
+- Default sellers (`seed/sellers.json`) import once per install (`sellers_seeded` setting).
 - Fake tokens in tests must be built at runtime (`'GoodToken'.repeat(4) + '1234'`): a 40-character
   literal next to "token" is blocked by the pre-commit hook and gitleaks.
 - Test copy of a library: back up a `console.db` into a scratch `DATA_DIR` and run

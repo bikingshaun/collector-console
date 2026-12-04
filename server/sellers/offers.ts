@@ -1,4 +1,5 @@
 import type { DB } from '../db.js';
+import { getSettings } from '../settings.js';
 import { compareOffers, landedBasket, landedSingle, type Basket, type Shipping } from './landed.js';
 
 export interface Offer {
@@ -63,9 +64,11 @@ function loadOffers(db: DB, wantId?: number): Offer[] {
        FROM seller_listings sl
        JOIN sellers s ON s.username = sl.seller
        JOIN want_items w ON w.release_id = sl.want_release_id
-       WHERE s.tier <> 'excluded' ${wantId ? 'AND sl.want_release_id = ?' : ''}`,
+       WHERE s.tier <> 'excluded' AND sl.currency = ? ${wantId ? 'AND sl.want_release_id = ?' : ''}`,
     )
-    .all(...(wantId ? [wantId] : [])) as Row[];
+    // Only listings already converted to the user's current currency (a currency
+    // change triggers a refresh that converts the rest).
+    .all(getSettings(db).currency, ...(wantId ? [wantId] : [])) as Row[];
   // Shops often list several identical sealed copies: show them once, with a count.
   const seen = new Map<string, Offer>();
   const out: Offer[] = [];
