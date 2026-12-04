@@ -36,7 +36,7 @@ Node 24 is keg-only Homebrew on the Mini: `export PATH=/opt/homebrew/opt/node@24
 | Build | `npm run build` |
 | Run | `npm start` (port 4390) |
 | Licence check | `node scripts/check-licenses.mjs` |
-| Docker (not installed on the Mini; CI builds and runs it) | `docker compose up -d` |
+| Docker (Docker Desktop is on the Mini; CLI at `~/.docker/bin`, add it to PATH) | `docker compose up -d` |
 | Always-on service on a Mac (owner runs; asks for sudo) | `./scripts/install-service.sh` |
 
 ## Gotchas
