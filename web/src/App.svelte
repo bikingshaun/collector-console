@@ -1,24 +1,32 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import SpinNext from './lib/SpinNext.svelte';
   import WantList from './lib/WantList.svelte';
   import Sellers from './lib/Sellers.svelte';
   import Collection from './lib/Collection.svelte';
+  import Settings from './lib/Settings.svelte';
+  import Setup from './lib/Setup.svelte';
+  import SyncPanel from './lib/SyncPanel.svelte';
   import { live } from './lib/live.svelte';
-  import { api, ago } from './lib/api';
+  import { api, ago, duration, type SyncProgress } from './lib/api';
 
   type Status = {
     tokenConfigured: boolean;
+    connected: boolean;
+    needsSetup: boolean;
+    tokenError: string | null;
+    tokenSource: 'env' | 'settings' | null;
+    username: string | null;
     syncing: boolean;
+    progress: SyncProgress | null;
     counts: { collection: number; wants: number; detailsPending: number; alerts: number };
     lastRuns: { kind: string; status: string; finished_at: string | null }[];
   };
-  type Tab = 'spin' | 'collection' | 'wants' | 'sellers';
+  type Tab = 'spin' | 'collection' | 'wants' | 'sellers' | 'settings';
 
   let tab = $state<Tab>('spin');
   try {
     const saved = localStorage.getItem('cc.tab') as Tab | null;
-    if (saved && ['spin', 'collection', 'wants', 'sellers'].includes(saved)) tab = saved;
+    if (saved && ['spin', 'collection', 'wants', 'sellers', 'settings'].includes(saved)) tab = saved;
   } catch {}
   // Bumped on every tap of the Want list tab so the view remounts on Albums.
   let wantsKey = $state(0);
@@ -57,8 +65,10 @@
     live.libraryVersion;
     loadStatus();
   });
-  onMount(() => {
-    const t = setInterval(loadStatus, status?.syncing ? 3000 : 15000);
+  // Poll faster while a sync runs so the progress panel moves.
+  const pollMs = $derived(status?.syncing ? 3000 : 15000);
+  $effect(() => {
+    const t = setInterval(loadStatus, pollMs);
     return () => clearInterval(t);
   });
 
@@ -67,12 +77,22 @@
     { id: 'collection', label: 'Collection' },
     { id: 'wants', label: 'Want list' },
     { id: 'sellers', label: 'Sellers' },
+    { id: 'settings', label: 'Settings' },
   ];
   const countFor = (t: Tab) =>
     t === 'collection' ? status?.counts.collection : t === 'wants' ? status?.counts.wants : undefined;
   const badgeFor = (t: Tab) => (t === 'wants' ? status?.counts.alerts : 0);
 </script>
 
+{#if status?.needsSetup}
+  <header class="faceplate">
+    <div class="brand">
+      <span class="mark" aria-hidden="true"></span>
+      <span>Collector<br />Console</span>
+    </div>
+  </header>
+  <Setup tokenError={status.tokenError} envLocked={status.tokenSource === 'env'} onDone={loadStatus} />
+{:else}
 <header class="faceplate">
   <div class="brand">
     <span class="mark" aria-hidden="true"></span>
@@ -89,21 +109,20 @@
     {/each}
   </div>
   <div class="sync">
-    <span class="led" class:green={!!status?.syncing} class:red={lastCollection?.status === 'error' || (status && !status.tokenConfigured)}></span>
+    <span class="led" class:green={!!status?.syncing} class:red={lastCollection?.status === 'error'}></span>
     <span class="state">
-      {#if status && !status.tokenConfigured}
-        Add DISCOGS_TOKEN to .env
-      {:else if status?.syncing}
-        Syncing Discogs…
+      {#if status?.syncing}
+        Syncing{status.progress?.estimate ? ` · ${duration(status.progress.etaSeconds)} left` : '…'}
       {:else}
         Synced {ago(lastCollection?.finished_at)}{#if lastCollection?.status === 'error'} · failed{/if}
       {/if}
     </span>
-    <button class="pill" onclick={syncNow} disabled={status?.syncing || !status?.tokenConfigured}>Sync</button>
+    <button class="pill" onclick={syncNow} disabled={status?.syncing || !status?.connected}>Sync</button>
   </div>
 </header>
 
 {#if error}<p class="warn pad">{error}</p>{/if}
+{#if status?.syncing && status.progress}<SyncPanel progress={status.progress} />{/if}
 
 {#if tab === 'spin'}
   <SpinNext />
@@ -111,8 +130,11 @@
   <Collection />
 {:else if tab === 'wants'}
   {#key wantsKey}<WantList />{/key}
-{:else}
+{:else if tab === 'sellers'}
   <Sellers />
+{:else}
+  <Settings onChanged={loadStatus} />
+{/if}
 {/if}
 
 <style>

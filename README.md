@@ -16,9 +16,15 @@ export PATH=/opt/homebrew/opt/node@24/bin:$PATH
 npm install
 ```
 
-Put a Discogs personal access token in `.env` (copied from `.env.example`;
-`.env` and `data/` are git-ignored). Generate one at
-https://www.discogs.com/settings/developers.
+Then `npm run build && npm start` and open http://localhost:4390. The first screen asks for a
+Discogs personal access token (generate one at https://www.discogs.com/settings/developers); the
+app reads your username, currency and location from Discogs and starts the first sync, showing an
+estimate and progress. A big collection takes a while the first time (Discogs allows about 50
+requests a minute and each record's pressing details need one); later syncs only fetch what's new.
+
+The token and settings are stored in `data/console.db` (readable only by your user, git-ignored).
+A `.env` file is optional: values set there (see `.env.example`) override the Settings tab and show
+there as locked, which suits Docker or headless installs.
 
 ## Commands
 

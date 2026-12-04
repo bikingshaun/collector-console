@@ -1,5 +1,6 @@
 import type { DB } from '../db.js';
-import { discogsGet, type Pagination } from '../discogs/client.js';
+import type { Pagination } from '../discogs/client.js';
+import type { Account } from '../settings.js';
 import { cleanArtistName } from '../discogs/sync.js';
 import { releaseVariants } from '../match/variants.js';
 import { normArtist, normTitle, scorePair, stripEdition } from '../match/normalize.js';
@@ -175,7 +176,8 @@ export interface SellerSyncResult {
  * Rows from earlier runs that were not seen again are removed, but only after
  * the whole pass succeeds, so a failed run never empties the matches.
  */
-export async function syncSellerInventory(db: DB, s: Seller, wants = wantKeys(db)): Promise<SellerSyncResult> {
+export async function syncSellerInventory(acct: Account, s: Seller, wants = wantKeys(acct.db)): Promise<SellerSyncResult> {
+  const { db } = acct;
   const started = new Date().toISOString();
   const mode: 'full' | 'search' = s.inventory_mode === 'full' ? 'full' : 'search';
   const r: SellerSyncResult = { seller: s.username, mode, requests: 0, scanned: 0, matches: 0, error: null };
@@ -188,7 +190,7 @@ export async function syncSellerInventory(db: DB, s: Seller, wants = wantKeys(db
       // Nothing to look for; just clear old matches.
     } else if (mode === 'full') {
       for (let page = 1; page <= MAX_PAGES; page++) {
-        const body = await discogsGet<InventoryPage>(inventoryPath(s.username), {
+        const body = await acct.discogs.get<InventoryPage>(inventoryPath(s.username), {
           per_page: 100,
           page,
           sort: 'listed',
@@ -207,7 +209,7 @@ export async function syncSellerInventory(db: DB, s: Seller, wants = wantKeys(db
       const meta = db.prepare(`SELECT artist, title FROM releases WHERE release_id=?`);
       for (const w of wants) {
         const rel = meta.get(w.release_id) as { artist: string; title: string };
-        const body = await discogsGet<InventoryPage>(inventoryPath(s.username), {
+        const body = await acct.discogs.get<InventoryPage>(inventoryPath(s.username), {
           q: searchQuery(rel.artist, rel.title),
           per_page: 100,
           sort: 'price',
@@ -244,8 +246,9 @@ export const sellerSyncState = () => ({ running: running !== null, progress });
  * then want-list matching. All requests share the Discogs queue with the other
  * syncs, so this stays under the rate limit however long it runs.
  */
-export function syncSellers(db: DB, log: (m: string) => void, only?: string): Promise<SellerSyncResult[]> {
+export function syncSellers(acct: Account, log: (m: string) => void, only?: string): Promise<SellerSyncResult[]> {
   if (running) return running;
+  const { db } = acct;
   running = (async () => {
     const t0 = Date.now();
     const runId = Number(
@@ -259,9 +262,9 @@ export function syncSellers(db: DB, log: (m: string) => void, only?: string): Pr
     try {
       for (const [i, s0] of targets.entries()) {
         progress = { seller: s0.username, index: i + 1, total: targets.length };
-        await refreshProfile(db, s0.username);
+        await refreshProfile(acct, s0.username);
         const s = listSellers(db, false).find((x) => x.username === s0.username)!;
-        const res = await syncSellerInventory(db, s, wants);
+        const res = await syncSellerInventory(acct, s, wants);
         results.push(res);
         log(
           `[sellers] ${s.username} (${res.mode}): ${res.matches} match(es) from ${res.scanned} listings, ${res.requests} requests` +

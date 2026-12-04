@@ -1,27 +1,30 @@
 import type { FastifyInstance } from 'fastify';
-import { config } from '../config.js';
-import type { DB } from '../db.js';
+import { isSyncing } from '../discogs/sync.js';
+import { getSettings, isConnected, type Account } from '../settings.js';
 import { curatedFor, isSweeping, listingUrl, pushAlert, sweep, TIERS, type NewAlert } from '../prices.js';
 import { offersByWant } from '../sellers/offers.js';
 
 /** Want list with tiers, ceilings, price history and alerts. */
 export function registerWants(
   app: FastifyInstance,
-  db: DB,
+  acct: Account,
   log: (m: string) => void,
   notify: (msg: Record<string, unknown>) => void,
 ) {
+  const { db } = acct;
   const onAlert = (a: NewAlert) => notify({ type: 'price_alert', alert: a });
   const runSweep = () =>
-    sweep(db, log, onAlert).then((r) => {
+    sweep(acct, log, onAlert).then((r) => {
       notify({ type: 'library_changed' });
       return r;
     });
 
   /* ---------- Schedule: same "due since last success" pattern as the Discogs sync ---------- */
-  if (config.discogs.token) {
-    const intervalMs = config.priceCheckIntervalHours * 3600_000;
+  {
     const tick = () => {
+      // Wait for the Discogs sync, so a first sync isn't slowed down (both share one request queue).
+      if (!isConnected(acct) || isSyncing() || isSweeping()) return;
+      const intervalMs = getSettings(db).priceCheckIntervalHours * 3600_000;
       const last = db
         .prepare(`SELECT finished_at FROM sync_runs WHERE kind='prices' AND status='ok' ORDER BY id DESC LIMIT 1`)
         .pluck()
@@ -31,7 +34,6 @@ export function registerWants(
         runSweep().catch((e) => log(`[prices] sweep crashed: ${e}`));
       }
     };
-    // Give the start-up Discogs sync a head start; both share one request queue anyway.
     setTimeout(tick, 60_000);
     setInterval(tick, 10 * 60_000);
   }
@@ -110,7 +112,7 @@ export function registerWants(
   );
 
   app.post('/api/prices/check', async (_req, reply) => {
-    if (!config.discogs.token) return reply.code(400).send({ error: 'DISCOGS_TOKEN is not set' });
+    if (!isConnected(acct)) return reply.code(400).send({ error: 'Connect your Discogs account first' });
     const already = isSweeping();
     runSweep().catch((e) => log(`[prices] sweep crashed: ${e}`));
     return reply.code(202).send({ started: !already, alreadyRunning: already });
@@ -146,9 +148,9 @@ export function registerWants(
 
   app.get('/api/prices/status', async () => ({
     sweeping: isSweeping(),
-    ntfyConfigured: !!config.ntfyTopic,
-    currency: config.discogs.currency,
-    intervalHours: config.priceCheckIntervalHours,
+    ntfyConfigured: !!getSettings(db).ntfyTopic,
+    currency: getSettings(db).currency,
+    intervalHours: getSettings(db).priceCheckIntervalHours,
     last: db.prepare(`SELECT * FROM sync_runs WHERE kind='prices' ORDER BY id DESC LIMIT 1`).get() ?? null,
     unseenAlerts: db.prepare(`SELECT COUNT(*) FROM price_alerts WHERE seen_at IS NULL`).pluck().get(),
   }));

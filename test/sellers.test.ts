@@ -16,6 +16,8 @@ const { isVinyl, matchListing, searchQuery, wantKeys, syncSellers } = await impo
 const { importSeedIfEmpty, listSellers, updateSeller } = await import('../server/sellers/registry.js');
 const SEED_FIXTURE = path.join(import.meta.dirname, 'fixtures', 'sellers.seed.json');
 const { offersByWant, sellerBaskets, sellerStock } = await import('../server/sellers/offers.js');
+const { openAccount } = await import('../server/settings.js');
+const { RequestQueue } = await import('../server/discogs/client.js');
 
 /* ---------- landed cost ---------- */
 
@@ -65,6 +67,7 @@ test('search query drops edition notes and ANV markers', () => {
 /* ---------- database: seed, sync, offers ---------- */
 
 const db = openDb(path.join(tmp, 'test.db'));
+const acct = openAccount(db, new RequestQueue(0));
 const now = new Date().toISOString();
 function want(id: number, artist: string, title: string) {
   db.prepare(
@@ -146,7 +149,7 @@ test('refresh: full sync for small sellers, per-want search for big ones; stale 
     return new Response('{}', { status: 404 });
   }) as typeof fetch;
 
-  const r1 = await syncSellers(db, () => {});
+  const r1 = await syncSellers(acct, () => {});
   const byName = Object.fromEntries(r1.map((r) => [r.seller, r]));
   assert.equal(byName.OmegaMusic.mode, 'full');
   assert.equal(byName.recordmule.mode, 'search');
@@ -183,6 +186,6 @@ test('refresh: full sync for small sellers, per-want search for big ones; stale 
 
   // Second run: Omega sold the Rush copy, so its row goes.
   round = 2;
-  await syncSellers(db, () => {}, 'OmegaMusic');
+  await syncSellers(acct, () => {}, 'OmegaMusic');
   assert.deepEqual(offersByWant(db).get(100)!.exact.map((o) => o.seller), ['recordmule']);
 });

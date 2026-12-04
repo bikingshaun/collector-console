@@ -36,11 +36,23 @@ Node 24 is keg-only Homebrew on the Mini: `export PATH=/opt/homebrew/opt/node@24
 | Build | `npm run build` |
 | Run | `npm start` (port 4390) |
 
+## Gotchas
+
+- Settings and the Discogs token live in the `settings` table (`server/settings.ts`), not `.env`.
+  Env vars only override; never read `process.env` for them outside `config.ts`/`settings.ts`.
+- Every Discogs call goes through an account's client (`openAccount(db).discogs`); it only sends
+  the token to `https://api.discogs.com`. Tests use `new RequestQueue(0)` for no rate-limit wait.
+- Price and seller schedulers wait while a Discogs sync runs, so the sync estimate stays honest.
+- Test copy of a library: back up a `console.db` into a scratch `DATA_DIR` and run
+  `node dist/server/index.js` with `PORT=4390` and long `*_INTERVAL_HOURS`. Without a real token,
+  `DISCOGS_TOKEN=<fake> DISCOGS_USERNAME=tester` shows the connected UI (a sync will then fail
+  and send you to setup, which is expected).
+
 ## Code map
 
 Stack: Fastify + better-sqlite3 (TypeScript, ESM), Svelte 5 runes + Vite, `tsx --test`.
 `server/discogs/` rate-limited client (≥1.15 s/call) + sync. `server/match/` normalize + `scorePair`.
-`server/prices.ts` price watch. `server/spin.ts` Spin Next. `server/sellers/` curated sellers.
+`server/settings.ts` account, token, settings, setup. `server/prices.ts` price watch. `server/spin.ts` Spin Next. `server/sellers/` curated sellers.
 `server/db.ts` migrations (append only). `web/src/lib/` one component per view.
 
 Keep this file current when a change adds a rule, command or gotcha.

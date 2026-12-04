@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
-import { config } from '../config.js';
-import type { DB } from '../db.js';
+import { isSyncing } from '../discogs/sync.js';
+import { getSettings, isConnected, type Account } from '../settings.js';
 import { sellerSyncState, syncSellers } from '../sellers/inventory.js';
 import { offersByWant, sellerBaskets, sellerStock } from '../sellers/offers.js';
 import {
@@ -16,22 +16,23 @@ import {
 /** Curated sellers: registry, daily refresh, want-list offers and baskets. */
 export function registerSellers(
   app: FastifyInstance,
-  db: DB,
+  acct: Account,
   log: (m: string) => void,
   notify: (msg: Record<string, unknown>) => void,
 ) {
+  const { db } = acct;
   importSeedIfEmpty(db, undefined, log);
 
   const run = (only?: string) =>
-    syncSellers(db, log, only).then((r) => {
+    syncSellers(acct, log, only).then((r) => {
       notify({ type: 'library_changed' });
       return r;
     });
 
-  if (config.discogs.token) {
-    const intervalMs = config.sellerSyncIntervalHours * 3600_000;
+  {
     const tick = () => {
-      if (sellerSyncState().running) return;
+      if (!isConnected(acct) || isSyncing() || sellerSyncState().running) return;
+      const intervalMs = getSettings(db).sellerSyncIntervalHours * 3600_000;
       const last = db
         .prepare(`SELECT finished_at FROM sync_runs WHERE kind='sellers' AND status='ok' ORDER BY id DESC LIMIT 1`)
         .pluck()
@@ -69,14 +70,14 @@ export function registerSellers(
 
   app.get('/api/sellers/status', async () => ({
     ...sellerSyncState(),
-    intervalHours: config.sellerSyncIntervalHours,
+    intervalHours: getSettings(db).sellerSyncIntervalHours,
     last: db.prepare(`SELECT * FROM sync_runs WHERE kind='sellers' ORDER BY id DESC LIMIT 1`).get() ?? null,
   }));
 
   app.post<{ Body: { username?: string; tier?: string } }>('/api/sellers', async (req, reply) => {
-    if (!config.discogs.token) return reply.code(400).send({ error: 'DISCOGS_TOKEN is not set' });
+    if (!isConnected(acct)) return reply.code(400).send({ error: 'Connect your Discogs account first' });
     try {
-      const s = await addSeller(db, String(req.body?.username ?? ''), String(req.body?.tier ?? 'specialist'));
+      const s = await addSeller(acct, String(req.body?.username ?? ''), String(req.body?.tier ?? 'specialist'));
       notify({ type: 'library_changed' });
       return s;
     } catch (e) {
@@ -102,7 +103,7 @@ export function registerSellers(
 
   /** Start a refresh of every seller, or of one ({ username }). */
   app.post<{ Body: { username?: string } }>('/api/sellers/refresh', async (req, reply) => {
-    if (!config.discogs.token) return reply.code(400).send({ error: 'DISCOGS_TOKEN is not set' });
+    if (!isConnected(acct)) return reply.code(400).send({ error: 'Connect your Discogs account first' });
     const already = sellerSyncState().running;
     run(req.body?.username || undefined).catch((e) => log(`[sellers] refresh crashed: ${e}`));
     return reply.code(202).send({ started: !already, alreadyRunning: already });

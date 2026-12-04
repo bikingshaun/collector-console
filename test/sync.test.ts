@@ -12,6 +12,7 @@ process.env.DISCOGS_USERNAME = 'tester';
 
 const { openDb } = await import('../server/db.js');
 const { syncCollection, syncWants, syncDetails, syncCovers, artistDisplay } = await import('../server/discogs/sync.js');
+const { openAccount } = await import('../server/settings.js');
 
 const bi = (id: number, title: string) => ({
   id, master_id: id * 10, title, year: 1982, thumb: `https://i.discogs.com/t${id}.jpg`, cover_image: `https://i.discogs.com/c${id}.jpg`,
@@ -53,6 +54,7 @@ globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
 }) as typeof fetch;
 
 const db = openDb();
+const acct = openAccount(db); // the real shared queue, so the spacing test below means something
 const quiet = () => {};
 const count = (sql: string) => db.prepare(sql).pluck().get();
 
@@ -62,7 +64,7 @@ test('artist names drop Discogs (n) suffix', () => {
 
 test('first collection sync pulls every page', async () => {
   collectionIds = [1, 2, 3, 4, 5];
-  const r = await syncCollection(db, quiet);
+  const r = await syncCollection(acct, quiet);
   assert.equal(r.status, 'ok');
   assert.equal(count('SELECT COUNT(*) FROM collection_items'), 5);
   assert.equal(r.remoteTotal, 5); assert.equal(r.added, 5);
@@ -75,14 +77,14 @@ test('first collection sync pulls every page', async () => {
 
 test('re-sync picks up additions and removals', async () => {
   collectionIds = [1, 2, 4, 5, 6, 7];
-  const r = await syncCollection(db, quiet);
+  const r = await syncCollection(acct, quiet);
   assert.equal(r.added, 2); assert.equal(r.removed, 1);
   assert.equal(count('SELECT COUNT(*) FROM collection_items'), 6);
   assert.equal(count('SELECT COUNT(*) FROM collection_items WHERE release_id=3'), 0);
 });
 
 test('want list keeps owner notes and rating', async () => {
-  const r = await syncWants(db, quiet);
+  const r = await syncWants(acct, quiet);
   assert.equal(r.items, 1);
   const w: any = db.prepare('SELECT * FROM want_items').get();
   assert.equal(w.notes, 'Essential'); assert.equal(w.rating, 5);
@@ -93,10 +95,10 @@ test('covers cached on disk, details backfilled once', async () => {
   assert.equal(c.status, 'ok');
   assert.ok(fs.existsSync(path.join(tmp, 'covers', '1.jpg')));
   const before = requests.length;
-  const d = await syncDetails(db, quiet, 2);
+  const d = await syncDetails(acct, quiet, 2);
   assert.equal(d.items, 2);
   assert.equal(requests.length - before, 2);
-  const d2 = await syncDetails(db, quiet);
+  const d2 = await syncDetails(acct, quiet);
   assert.equal(d2.items, 5); // 6 owned + 1 wanted = 7, minus the 2 already done
   assert.equal(count("SELECT COUNT(*) FROM releases WHERE country='Japan'"), 7);
 });

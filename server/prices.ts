@@ -1,6 +1,5 @@
-import { config } from './config.js';
 import type { DB } from './db.js';
-import { discogsGet } from './discogs/client.js';
+import { getSettings, type Account } from './settings.js';
 import { offersByWant, type Offer } from './sellers/offers.js';
 
 export const TIERS = ['essential', 'high', 'when_ready'] as const;
@@ -54,11 +53,13 @@ export function shouldAlert(
 }
 
 /** Check one release, store the result, and return an alert if one is due. */
-export async function checkRelease(db: DB, release_id: number): Promise<NewAlert | null> {
-  const s = await discogsGet<MarketStats>(`/marketplace/stats/${release_id}`, { curr_abbr: config.discogs.currency });
+export async function checkRelease(acct: Account, release_id: number): Promise<NewAlert | null> {
+  const { db } = acct;
+  const { currency: wanted } = getSettings(db);
+  const s = await acct.discogs.get<MarketStats>(`/marketplace/stats/${release_id}`, { curr_abbr: wanted });
   const now = new Date().toISOString();
   const lowest = s.lowest_price?.value ?? null;
-  const currency = s.lowest_price?.currency ?? config.discogs.currency;
+  const currency = s.lowest_price?.currency ?? wanted;
   db.prepare(
     `INSERT INTO price_checks (release_id, checked_at, lowest, currency, num_for_sale, blocked) VALUES (?, ?, ?, ?, ?, ?)`,
   ).run(release_id, now, lowest, currency, s.num_for_sale ?? 0, s.blocked_from_sale ? 1 : 0);
@@ -88,7 +89,8 @@ const money = (v: number, currency: string) =>
 
 /** Push one alert through ntfy.sh. Records success or the error on the alert row. */
 export async function pushAlert(db: DB, a: NewAlert): Promise<void> {
-  if (!config.ntfyTopic) {
+  const topic = getSettings(db).ntfyTopic;
+  if (!topic) {
     db.prepare(`UPDATE price_alerts SET push_error='NTFY_TOPIC not set' WHERE id=?`).run(a.id);
     return;
   }
@@ -103,7 +105,7 @@ export async function pushAlert(db: DB, a: NewAlert): Promise<void> {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        topic: config.ntfyTopic,
+        topic,
         title: `${a.artist} – ${a.title}`,
         message: `${money(a.price, a.currency)} lowest (ceiling ${money(a.ceiling, a.currency)}), ${a.num_for_sale} for sale.${curatedLine} Tap to open the US listings.`,
         click: listingUrl(a.release_id),
@@ -128,8 +130,9 @@ export const isSweeping = () => running !== null;
  * (>=1.05 s apart), so a sweep stays under 60 requests a minute even if a
  * collection sync runs at the same time.
  */
-export function sweep(db: DB, log: (m: string) => void, onAlert: (a: NewAlert) => void = () => {}) {
+export function sweep(acct: Account, log: (m: string) => void, onAlert: (a: NewAlert) => void = () => {}) {
   if (running) return running;
+  const { db } = acct;
   running = (async () => {
     const started = Date.now();
     const runId = Number(
@@ -147,7 +150,7 @@ export function sweep(db: DB, log: (m: string) => void, onAlert: (a: NewAlert) =
     let error: string | null = null;
     try {
       for (const id of ids) {
-        const a = await checkRelease(db, id);
+        const a = await checkRelease(acct, id);
         checked++;
         if (a) {
           alerts.push(a);

@@ -1,24 +1,21 @@
-import { config } from './config.js';
-import type { DB } from './db.js';
-import { lastSuccess, syncAll } from './discogs/sync.js';
+import { lastSuccess, isSyncing } from './discogs/sync.js';
+import { getSettings, isConnected, type Account } from './settings.js';
 
 /**
  * Runs a Discogs sync on start-up when the last good one is older than the
  * interval, then checks every 10 minutes. Checking often and comparing against
  * the last success (rather than a bare setInterval) means a sleeping laptop or a
- * restart never skips or doubles a sync.
+ * restart never skips or doubles a sync. The token and interval are read on each
+ * check, so setting the app up in the browser needs no restart.
  */
-export function startDiscogsSchedule(db: DB, log: (m: string) => void, onDone: () => void = () => {}) {
-  if (!config.discogs.token) {
-    log('[scheduler] DISCOGS_TOKEN not set; Discogs sync disabled');
-    return () => {};
-  }
-  const intervalMs = config.discogs.syncIntervalHours * 3600_000;
+export function startDiscogsSchedule(acct: Account, log: (m: string) => void, startSync: () => void) {
   const tick = () => {
-    const last = lastSuccess(db, 'collection');
+    if (!isConnected(acct) || isSyncing()) return;
+    const intervalMs = getSettings(acct.db).syncIntervalHours * 3600_000;
+    const last = lastSuccess(acct.db, 'collection');
     if (!last || Date.now() - Date.parse(last) >= intervalMs) {
       log('[scheduler] Discogs sync due');
-      syncAll(db, log).then(onDone).catch((err) => log(`[scheduler] sync crashed: ${err}`));
+      startSync();
     }
   };
   const first = setTimeout(tick, 3_000);

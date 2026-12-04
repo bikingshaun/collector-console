@@ -5,8 +5,18 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
 import { openDb } from './db.js';
-import { rateLimit } from './discogs/client.js';
-import { isSyncing, syncAll } from './discogs/sync.js';
+import { isSyncing, syncAll, syncProgress } from './discogs/sync.js';
+import {
+  connectDiscogs,
+  ensureIdentity,
+  getSettings,
+  isConnected,
+  openAccount,
+  publicSettings,
+  TokenRejectedError,
+  updateSettings,
+  type SettingsPatch,
+} from './settings.js';
 import { startDiscogsSchedule } from './scheduler.js';
 import websocket from '@fastify/websocket';
 import { registerSpin } from './routes/spin.js';
@@ -14,6 +24,8 @@ import { registerWants } from './routes/wants.js';
 import { registerSellers } from './routes/sellers.js';
 
 const db = openDb();
+const acct = openAccount(db);
+// Request bodies are never logged (the setup request carries the token).
 const app = Fastify({ logger: { level: 'info' } });
 const log = (m: string) => app.log.info(m);
 
@@ -28,6 +40,15 @@ const broadcast = (msg: unknown) => {
 
 function afterDiscogsSync() {
   broadcast({ type: 'library_changed' });
+}
+
+/** Start a Discogs sync (or join the running one). Lists are usable as soon as they arrive. */
+function startSync() {
+  const already = isSyncing();
+  syncAll(acct, log, { onListsDone: () => broadcast({ type: 'library_changed' }) })
+    .then(afterDiscogsSync)
+    .catch((err) => log(`[sync] crashed: ${err}`));
+  return already;
 }
 
 app.get('/ws', { websocket: true }, (socket) => {
@@ -69,9 +90,14 @@ app.get('/api/status', async () => {
     )
     .all();
   return {
-    username: config.discogs.username,
-    tokenConfigured: !!config.discogs.token,
+    username: getSettings(db).username,
+    tokenConfigured: !!acct.tokens.get(),
+    connected: isConnected(acct),
+    needsSetup: publicSettings(db).needsSetup,
+    tokenError: publicSettings(db).tokenError,
+    tokenSource: acct.tokens.source(),
     syncing: isSyncing(),
+    progress: syncProgress(acct.discogs.queue),
     counts: {
       collection: count(`SELECT COUNT(*) FROM collection_items`),
       wants: count(`SELECT COUNT(*) FROM want_items`),
@@ -83,7 +109,7 @@ app.get('/api/status', async () => {
       alerts: count(`SELECT COUNT(DISTINCT release_id) FROM price_alerts WHERE seen_at IS NULL`),
     },
     lastRuns,
-    rateLimit,
+    rateLimit: acct.discogs.queue.rateLimit,
   };
 });
 
@@ -116,12 +142,41 @@ app.get<{ Params: { id: string } }>('/api/releases/:id', async (req, reply) => {
 });
 
 app.post('/api/sync', async (_req, reply) => {
-  if (!config.discogs.token) return reply.code(400).send({ error: 'DISCOGS_TOKEN is not set in .env' });
-  const already = isSyncing();
-  syncAll(db, log)
-    .then(afterDiscogsSync)
-    .catch((err) => log(`[sync] crashed: ${err}`));
+  if (!isConnected(acct)) return reply.code(400).send({ error: 'Connect your Discogs account first' });
+  const already = startSync();
   return reply.code(202).send({ started: !already, alreadyRunning: already });
+});
+
+/* ---------- Setup and settings ---------- */
+
+app.get('/api/settings', async () => publicSettings(db));
+
+app.put<{ Body: SettingsPatch }>('/api/settings', async (req, reply) => {
+  try {
+    const out = updateSettings(db, req.body ?? {});
+    broadcast({ type: 'library_changed' });
+    return out;
+  } catch (e) {
+    return reply.code(400).send({ error: e instanceof Error ? e.message : String(e) });
+  }
+});
+
+/** Paste a token: check it with Discogs, save it, start the first sync. */
+app.post<{ Body: { token?: string } }>('/api/setup', async (req, reply) => {
+  if (acct.tokens.source() === 'env') {
+    return reply.code(400).send({ error: 'The token is set in the environment (.env); change it there.' });
+  }
+  if (isSyncing()) return reply.code(409).send({ error: 'A sync is running; try again when it finishes.' });
+  try {
+    const r = await connectDiscogs(acct, String(req.body?.token ?? ''));
+    log(`[setup] connected to Discogs as ${r.username}${r.changedAccount ? ' (different account: old data cleared)' : ''}`);
+    startSync();
+    broadcast({ type: 'library_changed' });
+    return { ...publicSettings(db), changedAccount: r.changedAccount };
+  } catch (e) {
+    const code = e instanceof TokenRejectedError ? 400 : 502;
+    return reply.code(code).send({ error: e instanceof Error ? e.message : String(e) });
+  }
 });
 
 // Cached cover art. Files are named by release id and never change in place.
@@ -141,9 +196,10 @@ if (fs.existsSync(webDist)) {
 }
 
 registerSpin(app, db);
-registerWants(app, db, log, broadcast);
-registerSellers(app, db, log, broadcast);
-const stopSchedule = startDiscogsSchedule(db, log, afterDiscogsSync);
+registerWants(app, acct, log, broadcast);
+registerSellers(app, acct, log, broadcast);
+void ensureIdentity(acct, log);
+const stopSchedule = startDiscogsSchedule(acct, log, startSync);
 
 const shutdown = async () => {
   stopSchedule();

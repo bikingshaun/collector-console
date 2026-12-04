@@ -193,13 +193,28 @@ const migrations: string[] = [
   CREATE INDEX seller_listings_want ON seller_listings(want_release_id);
   CREATE INDEX seller_listings_seller ON seller_listings(seller);
   `,
+  `
+  -- Per-account settings, including the Discogs token (this file stays on the
+  -- user's own machine). Self-hosted installs have one account, id 1.
+  CREATE TABLE settings (
+    account_id  INTEGER NOT NULL DEFAULT 1,
+    key         TEXT NOT NULL,
+    value       TEXT,
+    updated_at  TEXT NOT NULL,
+    PRIMARY KEY (account_id, key)
+  );
+  `,
 ];
 
 export type DB = Database.Database;
 
 export function openDb(path = config.dbPath): DB {
-  fs.mkdirSync(config.dataDir, { recursive: true });
+  fs.mkdirSync(config.dataDir, { recursive: true, mode: 0o700 });
   const db = new Database(path);
+  // The database holds the Discogs token: readable by this user only.
+  try {
+    fs.chmodSync(path, 0o600);
+  } catch {}
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   db.pragma('busy_timeout = 5000');

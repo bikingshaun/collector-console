@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { DB } from '../db.js';
-import { discogsGet, DiscogsError } from '../discogs/client.js';
+import { DiscogsError } from '../discogs/client.js';
+import type { Account } from '../settings.js';
 import type { Shipping } from './landed.js';
 
 export const SELLER_TIERS = ['go_to', 'local', 'specialist', 'excluded'] as const;
@@ -254,14 +255,15 @@ interface DiscogsUser {
 }
 
 /** Add a seller by Discogs username, checking it exists first. */
-export async function addSeller(db: DB, username: string, tier: string): Promise<Seller> {
+export async function addSeller(acct: Account, username: string, tier: string): Promise<Seller> {
+  const { db } = acct;
   const name = username.trim();
   if (!/^[A-Za-z0-9._-]{1,64}$/.test(name)) throw new Error('That does not look like a Discogs username');
   if (!SELLER_TIERS.includes(tier as SellerTier)) throw new Error(`Tier must be one of ${SELLER_TIERS.join(', ')}`);
   if (getSeller(db, name)) throw new Error(`${name} is already in the registry`);
   let u: DiscogsUser;
   try {
-    u = await discogsGet<DiscogsUser>(`/users/${encodeURIComponent(name)}`);
+    u = await acct.discogs.get<DiscogsUser>(`/users/${encodeURIComponent(name)}`);
   } catch (e) {
     if (e instanceof DiscogsError && e.status === 404) throw new Error(`No Discogs user called ${name}`);
     throw e;
@@ -296,9 +298,10 @@ function applyProfile(db: DB, username: string, u: DiscogsUser) {
 }
 
 /** Refresh one seller's live stats. Errors are recorded on the row, not thrown. */
-export async function refreshProfile(db: DB, username: string): Promise<boolean> {
+export async function refreshProfile(acct: Account, username: string): Promise<boolean> {
+  const { db } = acct;
   try {
-    applyProfile(db, username, await discogsGet<DiscogsUser>(`/users/${encodeURIComponent(username)}`));
+    applyProfile(db, username, await acct.discogs.get<DiscogsUser>(`/users/${encodeURIComponent(username)}`));
     return true;
   } catch (e) {
     db.prepare(`UPDATE sellers SET sync_error=?, synced_at=? WHERE username=?`).run(
