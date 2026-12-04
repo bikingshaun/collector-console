@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import { api } from './api';
+  import Empty from './Empty.svelte';
+  import { live } from './live.svelte';
 
   type Facet = { value: string | number; n: number };
   type Mood = { id: number; name: string; filters: { genres?: string[]; styles?: string[]; decades?: number[] } };
@@ -21,6 +22,9 @@
   };
 
   let facets = $state<{ genres: Facet[]; styles: Facet[]; decades: Facet[] }>({ genres: [], styles: [], decades: [] });
+  let loaded = $state(false);
+  // Facets list every genre present, so none means the collection is empty.
+  const emptyCollection = $derived(loaded && !facets.genres.length && !facets.decades.length);
   let moods = $state<Mood[]>([]);
   let mood = $state<number | null>(null);
   let genres = $state<string[]>([]);
@@ -40,8 +44,14 @@
 
   const anyFilter = $derived(mood !== null || genres.length + styles.length + decades.length > 0);
 
-  onMount(async () => {
-    [facets, moods] = await Promise.all([api('/api/facets'), api('/api/moods')]);
+  // Reload the filter chips when the collection changes (e.g. the first sync finishing).
+  $effect(() => {
+    live.libraryVersion;
+    Promise.all([api('/api/facets'), api('/api/moods')]).then(([f, m]) => {
+      facets = f;
+      moods = m;
+      loaded = true;
+    });
   });
 
   const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
@@ -122,6 +132,13 @@
 </script>
 
 <section class="spin">
+  {#if emptyCollection}
+    <Empty title="Nothing to spin yet">
+      <p>Spin Next picks from your Discogs collection, which is empty here so far. If your first sync is still running,
+        your records will appear within a minute or two.</p>
+      <p>Otherwise, add records to your <a href="https://www.discogs.com/my" target="_blank" rel="noreferrer">Discogs collection</a> and press Sync.</p>
+    </Empty>
+  {:else}
   <div class="filters">
     <div class="row">
       <span class="lbl">Mood</span>
@@ -204,6 +221,7 @@
         </div>
       </div>
     {/key}
+  {/if}
   {/if}
 </section>
 

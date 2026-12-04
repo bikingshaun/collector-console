@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api, ago } from './api';
+  import Empty from './Empty.svelte';
   import { live } from './live.svelte';
 
   type Shipping = {
@@ -64,6 +65,7 @@
   ];
 
   let sellers = $state<Seller[]>([]);
+  let loaded = $state(false);
   let status = $state<Status | null>(null);
   let error = $state('');
   let showExcluded = $state(false);
@@ -114,6 +116,7 @@
   async function load() {
     try {
       [sellers, status] = await Promise.all([api<Seller[]>('/api/sellers'), api<Status>('/api/sellers/status')]);
+      loaded = true;
     } catch (e) {
       error = String(e);
     }
@@ -265,6 +268,12 @@
   </div>
   {#if error}<p class="warn">{error}</p>{/if}
 
+  {#if loaded && !sellers.length}
+    <Empty title="No curated sellers">
+      <p>Add a Discogs store you trust by its username in the box above (it's in the store's Discogs address, for example
+        discogs.com/seller/<b>recordmule</b>). The app then checks their stock against your want list every day.</p>
+    </Empty>
+  {/if}
   {#each groups as g (g.id)}
     <h3>{g.label} <span>{g.rows.length}</span></h3>
     <div class="grid">
@@ -391,7 +400,9 @@
       {showExcluded ? 'Hide' : 'Show'} {excludedCount} excluded seller{excludedCount === 1 ? '' : 's'}
     </button>
   {/if}
-  <p class="muted small">* Vinyl counts, genres and styles are from the {sellers.find((s) => s.seed_date)?.seed_date ?? 'seed'} snapshot; Discogs' API doesn't give them. Rating and number for sale (all formats) refresh daily.</p>
+  {#if sellers.length}
+    <p class="muted small">* Vinyl counts, genres and styles are from the {sellers.find((s) => s.seed_date)?.seed_date ?? 'seed'} snapshot; Discogs' API doesn't give them. Rating and number for sale (all formats) refresh daily.</p>
+  {/if}
 </section>
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && (stockFor = null)} />
@@ -548,5 +559,8 @@
   @media (max-width: 760px) {
     .sellers { padding: 8px 12px 40px; }
     .grid { grid-template-columns: 1fr; }
+    /* Username on its own line, tier and Add below it. */
+    .add { flex-wrap: wrap; min-width: 0; max-width: none; flex-basis: 100%; }
+    .add input { flex: 1 1 100%; }
   }
 </style>

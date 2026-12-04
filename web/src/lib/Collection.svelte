@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api, ago } from './api';
+  import Empty from './Empty.svelte';
   import { live } from './live.svelte';
 
   type Release = {
@@ -21,6 +22,7 @@
   };
 
   let records = $state<Release[]>([]);
+  let loaded = $state(false);
   let selected = $state<Release | null>(null);
   let drawer = $state(false);
   let error = $state('');
@@ -38,6 +40,7 @@
   async function load() {
     try {
       records = await api<Release[]>('/api/collection');
+      loaded = true;
       error = '';
     } catch (e) {
       error = String(e);
@@ -142,6 +145,13 @@
 
 {#if error}<p class="warn pad">{error}</p>{/if}
 
+{#if loaded && !records.length}
+  <Empty title="No records yet">
+    <p>Your collection comes from Discogs. If your first sync is still running, they'll appear here within a minute or two.</p>
+    <p>Otherwise, add records to your <a href="https://www.discogs.com/my" target="_blank" rel="noreferrer">Discogs collection</a> and press Sync.</p>
+  </Empty>
+{/if}
+
 <main class="grid">
   {#each filtered as r (r.instance_id)}
     <button class="card" onclick={() => (selected = r)}>
@@ -154,7 +164,9 @@
       </div>
     </button>
   {:else}
-    <p class="muted">No records match.</p>
+    {#if records.length}
+      <p class="muted">No records match. <button class="link" onclick={() => ((query = ''), clearAll())}>Clear search and filters</button></p>
+    {/if}
   {/each}
 </main>
 
@@ -307,5 +319,8 @@
   @media (max-width: 640px) {
     .sort .plate-label { display: none; }
     .count { display: none; }
+    /* Search on its own line, Filters and Sort below it, so nothing runs off the edge. */
+    .tools { flex-wrap: wrap; }
+    .tools input { flex: 1 1 100%; max-width: none; }
   }
 </style>

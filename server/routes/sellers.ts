@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { isSyncing } from '../discogs/sync.js';
+import { rerunnable } from '../rerun.js';
 import { getSettings, isConnected, type Account } from '../settings.js';
 import { sellerSyncState, syncSellers } from '../sellers/inventory.js';
 import { offersByWant, sellerBaskets, sellerStock } from '../sellers/offers.js';
@@ -28,6 +29,8 @@ export function registerSellers(
       notify({ type: 'library_changed' });
       return r;
     });
+
+  const refreshAgain = rerunnable(() => run(), () => sellerSyncState().running, (e) => log(`[sellers] refresh crashed: ${e}`));
 
   let refreshSellersIfDue = () => {};
   {
@@ -129,9 +132,9 @@ export function registerSellers(
   return {
     /** Run now if due (called when a Discogs sync finishes). */
     refreshSellersIfDue: () => refreshSellersIfDue(),
-    /** Run now regardless (after a currency or country change). */
+    /** Run now regardless (after a currency or country change); if one is running, run again after it. */
     refreshSellersNow: () => {
-      if (isConnected(acct)) run().catch((e) => log(`[sellers] refresh crashed: ${e}`));
+      if (isConnected(acct)) refreshAgain();
     },
   };
 }

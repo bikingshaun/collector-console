@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { isSyncing } from '../discogs/sync.js';
+import { rerunnable } from '../rerun.js';
 import { getSettings, isConnected, type Account } from '../settings.js';
 import { curatedFor, isSweeping, listingUrl, pushAlert, shopWantsUrl, sweep, TIERS, type NewAlert } from '../prices.js';
 import { offersByWant } from '../sellers/offers.js';
@@ -18,6 +19,8 @@ export function registerWants(
       notify({ type: 'library_changed' });
       return r;
     });
+
+  const sweepAgain = rerunnable(runSweep, isSweeping, (e) => log(`[prices] sweep crashed: ${e}`));
 
   /* ---------- Schedule: same "due since last success" pattern as the Discogs sync ---------- */
   let checkPricesIfDue = () => {};
@@ -170,9 +173,9 @@ export function registerWants(
   return {
     /** Run now if due (called when a Discogs sync finishes). */
     checkPricesIfDue: () => checkPricesIfDue(),
-    /** Run now regardless (after a currency change). */
+    /** Run now regardless (after a currency change); if one is running, run again after it. */
     checkPricesNow: () => {
-      if (isConnected(acct)) runSweep().catch((e) => log(`[prices] sweep crashed: ${e}`));
+      if (isConnected(acct)) sweepAgain();
     },
   };
 }

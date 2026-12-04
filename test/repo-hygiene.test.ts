@@ -52,3 +52,16 @@ test('G2: the Docker image ships the default sellers and keeps data in a volume'
   assert.match(docker, /USER node/);
   for (const secret of ['.env', 'data']) assert.ok(read('.dockerignore').split('\n').includes(secret), `.dockerignore misses ${secret}`);
 });
+
+test('H3: the app is called Collector Console everywhere a user sees its name', () => {
+  assert.match(read('web/index.html'), /<title>Collector Console<\/title>/);
+  assert.match(read('web/index.html'), /apple-mobile-web-app-title" content="Collector"/);
+  const manifest = JSON.parse(read('web/public/manifest.webmanifest'));
+  assert.equal(manifest.name, 'Collector Console');
+  assert.equal(manifest.short_name, 'Collector');
+  assert.ok(manifest.icons.some((i: { src: string }) => i.src === '/apple-touch-icon.png'));
+  assert.match(read('web/src/App.svelte'), /Collector<br \/>Console/);
+  for (const f of ['web/index.html', 'web/public/manifest.webmanifest', 'web/src/App.svelte']) {
+    assert.doesNotMatch(read(f), /Collector Console\+|Console\+/, `${f} uses the personal build's name`);
+  }
+});

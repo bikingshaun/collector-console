@@ -38,7 +38,21 @@
     } catch {}
     if (t === 'wants') wantsKey++;
     window.scrollTo({ top: 0 });
+    showActiveTab();
   }
+
+  /** On a phone the tab bar scrolls: keep the current tab in view. */
+  function showActiveTab() {
+    requestAnimationFrame(() => document.querySelector('.tabs button.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+  }
+  // Once, when the tabs first appear (not on every status poll, which would fight the user's scrolling).
+  let tabsShown = false;
+  $effect(() => {
+    if (!tabsShown && status && !status.needsSetup) {
+      tabsShown = true;
+      showActiveTab();
+    }
+  });
 
   let status = $state<Status | null>(null);
   let error = $state('');
@@ -159,6 +173,7 @@
   }
   .tabs { display: flex; gap: 4px; padding: 4px; border-radius: 26px; background: var(--metal-lo); box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.7), 0 1px 0 #24211b; }
   .tabs button {
+    white-space: nowrap; flex: 0 0 auto;
     min-height: 44px; padding: 0 16px; border-radius: 22px; border: 0; background: transparent;
     display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; font-weight: 550;
   }
@@ -183,13 +198,25 @@
   .pad { padding: 0 20px; }
   .attrib { padding: 28px 20px 36px; text-align: center; font-size: 12px; color: var(--muted); }
   .attrib a { color: var(--muted); text-decoration: underline; }
+  /* Never let the tabs push the page wider than the screen: they scroll inside the header instead. */
+  .tabs { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
   @media (max-width: 1000px) {
     .state { display: none; }
+    /* iPad portrait: five tabs and Sync need the room the wordmark takes. */
+    .brand { display: none; }
   }
   @media (max-width: 760px) {
     header { flex-wrap: wrap; gap: 10px; }
     .brand { display: none; }
-    .tabs { order: 2; width: 100%; overflow-x: auto; }
+    /* Five tabs don't fit a phone: scroll sideways, with a fade at the edge to show there's more. */
+    .tabs {
+      order: 2; width: 100%; overflow-x: auto; scrollbar-width: none;
+      -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent);
+      mask-image: linear-gradient(90deg, #000 85%, transparent);
+    }
+    .tabs::-webkit-scrollbar { display: none; }
     .tabs button { padding: 0 12px; }
+    .n { display: none; }
   }
 </style>

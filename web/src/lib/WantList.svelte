@@ -2,6 +2,7 @@
   import { api, ago } from './api';
   import { live } from './live.svelte';
   import Sparkline from './Sparkline.svelte';
+  import Empty from './Empty.svelte';
 
   type Offer = {
     listing_id: number;
@@ -81,6 +82,7 @@
   const SELLER_TIER: Record<string, string> = { go_to: 'Go-to', local: 'Local', specialist: 'Specialist' };
 
   let wants = $state<Want[]>([]);
+  let loaded = $state(false);
   let status = $state<PriceStatus | null>(null);
   let baskets = $state<Basket[]>([]);
   let query = $state('');
@@ -106,6 +108,7 @@
         api<PriceStatus>('/api/prices/status'),
         api<Basket[]>('/api/sellers/baskets'),
       ]);
+      loaded = true;
     } catch (e) {
       error = String(e);
     }
@@ -247,7 +250,15 @@
     </button>
   {/snippet}
 
-  {#if view === 'albums'}
+  {#if loaded && !wants.length}
+    <Empty title="Your want list is empty">
+      <p>Want-list records come from Discogs. If your first sync is still running, they'll appear here within a minute or two.</p>
+      <p>
+        Otherwise, add records to your <a href="https://www.discogs.com/mywantlist" target="_blank" rel="noreferrer">Discogs want list</a>
+        and press Sync. The app then tracks their lowest prices and finds them at your curated sellers.
+      </p>
+    </Empty>
+  {:else if view === 'albums'}
     {#if under.length}
       <h3 class="hot">At or under your ceiling <span>{under.length}</span></h3>
       <div class="grid">{#each under as w (w.release_id)}{@render card(w)}{/each}</div>
