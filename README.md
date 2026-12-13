@@ -35,8 +35,9 @@ Data provided by Discogs. Collector Console is not affiliated with or endorsed b
    it's running.
 2. **Get the code**, either way:
    - with git: `git clone https://github.com/bikingshaun/collector-console.git`, or
-   - without git: on [the GitHub page](https://github.com/bikingshaun/collector-console) click the
-     green **Code** button, then **Download ZIP**, and unzip it.
+   - without git: [download the ZIP](https://github.com/bikingshaun/collector-console/archive/refs/heads/main.zip)
+     (or click the green **Code** button on the GitHub page, then **Download ZIP**) and unzip it.
+     You get a folder called `collector-console-main`.
 3. **Start it.** Open a terminal (Terminal on Mac, PowerShell on Windows), go into the folder and run
    one command:
 
@@ -81,15 +82,22 @@ To restore it, run the same three lines with `tar xzf` in place of `tar czf`.
 
 ## Install with Node
 
+Get the code with git, or without it by
+[downloading the ZIP](https://github.com/bikingshaun/collector-console/archive/refs/heads/main.zip)
+and unzipping it (the folder is called `collector-console-main`). Then, in a terminal:
+
 ```bash
-git clone https://github.com/bikingshaun/collector-console.git
-cd collector-console
+git clone https://github.com/bikingshaun/collector-console.git   # skip if you used the ZIP
+cd collector-console                                               # or collector-console-main
 npm ci
 npm run build
 npm start
 ```
 
-Open **http://localhost:4390** and paste your token. Data is kept in `./data`.
+Open **http://localhost:4390** and paste your token. Data is kept in `./data` inside that folder.
+
+To update a ZIP install, download a fresh ZIP, move your `data` folder (and `.env`, if you made one)
+into the new folder, then run `npm ci && npm run build` there before starting it.
 
 **On a Mac you want always on** (starts at boot, restarts if it crashes):
 
@@ -99,7 +107,8 @@ Open **http://localhost:4390** and paste your token. Data is kept in `./data`.
 
 It asks for your password to install a launchd service. Logs go to
 `~/Library/Logs/collectorconsole/`. `./scripts/update.sh` pulls, rebuilds and restarts it, and
-`./scripts/uninstall-service.sh` removes it (your data stays).
+`./scripts/uninstall-service.sh` removes it (your data stays). `update.sh` needs a git install; with
+a ZIP install, update as above, then run `./scripts/install-service.sh` again from the new folder.
 
 ## The first sync takes a while
 
