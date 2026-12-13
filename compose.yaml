@@ -1,12 +1,30 @@
 # docker compose up -d   then open http://localhost:4390 and paste your Discogs token.
+#
+# Optional settings go in a file named .env next to this one (see .env.example), e.g.
+#   COLLECTOR_PORT=4400          use another port if 4390 is taken
+#   COLLECTOR_ADDRESS=0.0.0.0    let other devices on your network open it (no login: read the README first)
+
+# A fixed name, so your data volume is the same whatever this folder is called
+# (a fresh download into a differently named folder still finds your data).
+name: collector-console
+
 services:
   collector-console:
     build: .
     image: collector-console:latest
     container_name: collector-console
     ports:
-      # This computer only. The app has no login: see the README before opening it to your network.
-      - "127.0.0.1:4390:4390"
+      # This computer only, unless COLLECTOR_ADDRESS says otherwise.
+      - "${COLLECTOR_ADDRESS:-127.0.0.1}:${COLLECTOR_PORT:-4390}:4390"
+    # Optional app settings (DISCOGS_TOKEN, NTFY_TOPIC, intervals...) from .env.
+    env_file:
+      - path: .env
+        required: false
+    # Fixed inside the container, whatever .env says (these win over env_file).
+    environment:
+      PORT: "4390"
+      HOST: 0.0.0.0
+      DATA_DIR: /data
     volumes:
       # Your database (including your Discogs token) and cached covers.
       - collector-data:/data
@@ -14,3 +32,4 @@ services:
 
 volumes:
   collector-data:
+    name: collector-console-data

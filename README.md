@@ -25,21 +25,59 @@ Data provided by Discogs. Collector Console is not affiliated with or endorsed b
   [Discogs › Settings › Developers](https://www.discogs.com/settings/developers) and click
   **Generate new token**. You'll paste it into the app on first run.
 - One of:
-  - [Docker](https://docs.docker.com/get-docker/) (any OS), or
+  - [Docker Desktop](https://www.docker.com/products/docker-desktop/) on Mac or Windows, or Docker
+    Engine on Linux (easiest), or
   - [Node.js 24](https://nodejs.org) on macOS or Linux.
 
-## Install with Docker
+## Install with Docker (easiest)
+
+1. **Install Docker** and start it. On Mac or Windows that's Docker Desktop; wait until it says
+   it's running.
+2. **Get the code**, either way:
+   - with git: `git clone https://github.com/bikingshaun/collector-console.git`, or
+   - without git: on [the GitHub page](https://github.com/bikingshaun/collector-console) click the
+     green **Code** button, then **Download ZIP**, and unzip it.
+3. **Start it.** Open a terminal (Terminal on Mac, PowerShell on Windows), go into the folder and run
+   one command:
+
+   ```bash
+   cd collector-console        # or collector-console-main if you downloaded the ZIP
+   docker compose up -d
+   ```
+
+   The first time, Docker builds the app (a minute or two). After that it starts in seconds.
+4. **Open http://localhost:4390** and paste your Discogs token. The first sync starts straight away.
+
+It keeps running in the background and starts again with Docker. On Mac and Windows, turn on
+Docker Desktop's "Start Docker Desktop when you sign in" setting so it's there after a restart.
+
+**Useful commands** (run them in the same folder):
+
+| To… | Run |
+| --- | --- |
+| Check it's running (look for "healthy") | `docker compose ps` |
+| See what it's doing | `docker compose logs -f` (Ctrl+C to stop watching) |
+| Stop it (your data is kept) | `docker compose down` |
+| Update to the latest version | `git pull` (or download a fresh ZIP), then `docker compose up -d --build` |
+
+Your data (token, collection, settings) lives in a Docker volume called `collector-console-data`. It
+survives stopping, updating and even deleting the folder: a fresh download finds it again.
+`docker compose down -v` is the one command that **deletes it**.
+
+**"ports are not available … address already in use"?** Something else is using port 4390. In the
+app's folder create a file named `.env` containing `COLLECTOR_PORT=4400` (any free port), run
+`docker compose up -d` again, and open http://localhost:4400.
+
+**Back up your data** (Mac or Linux, in the app's folder). It pauses the app for a few seconds so the
+database is copied cleanly, and writes `collector-console-backup.tgz`:
 
 ```bash
-git clone https://github.com/bikingshaun/collector-console.git
-cd collector-console
-docker compose up -d
+docker compose stop
+docker run --rm -v collector-console-data:/data -v "$PWD":/backup busybox tar czf /backup/collector-console-backup.tgz -C /data .
+docker compose start
 ```
 
-Open **http://localhost:4390**, paste your token, and the first sync starts. Your data is kept in the
-`collector-data` Docker volume, so it survives updates.
-
-Update later with `git pull && docker compose up -d --build`.
+To restore it, run the same three lines with `tar xzf` in place of `tar czf`.
 
 ## Install with Node
 
@@ -82,8 +120,8 @@ the sync and price-check schedules, and optional push alerts.
   name in Settings and subscribe to it in the ntfy app. Topics are public, so anyone who knows the name
   can read your alerts: make it hard to guess.
 
-Settings can also be fixed with environment variables (a `.env` file, or `environment:` in
-`compose.yaml`); anything set there shows as locked in the app. See [.env.example](.env.example).
+Settings can also be fixed in a `.env` file in the app's folder, for Docker and Node alike; anything
+set there shows as locked in the app. See [.env.example](.env.example).
 
 ## Keep it private
 
@@ -93,8 +131,8 @@ token or trigger syncs (they can't read your token). That's why it only listens 
 
 To use it from a phone or tablet, the safest way is a private network such as
 [Tailscale](https://tailscale.com) (for example `tailscale serve 4390`). Opening it to your home Wi-Fi
-works too, by setting `HOST=0.0.0.0` (Node) or changing the port line in `compose.yaml` to
-`"4390:4390"` (Docker), but then anyone on that network can use it. Never expose it to the internet.
+works too, by putting `COLLECTOR_ADDRESS=0.0.0.0` (Docker) or `HOST=0.0.0.0` (Node) in `.env`, but
+then anyone on that network can use it. Never expose it to the internet.
 
 ## How it works
 

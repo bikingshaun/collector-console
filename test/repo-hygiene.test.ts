@@ -42,7 +42,8 @@ test('G6: the app only listens on this computer by default, in Node and in Docke
   delete process.env.HOST;
   const { config } = await import('../server/config.js');
   assert.equal(config.host, '127.0.0.1');
-  assert.match(read('compose.yaml'), /"127\.0\.0\.1:4390:4390"/);
+  // Docker: published on this computer only unless COLLECTOR_ADDRESS says otherwise.
+  assert.match(read('compose.yaml'), /"\$\{COLLECTOR_ADDRESS:-127\.0\.0\.1\}:\$\{COLLECTOR_PORT:-4390\}:4390"/);
 });
 
 test('G2: the Docker image ships the default sellers and keeps data in a volume', () => {
@@ -64,4 +65,13 @@ test('H3: the app is called Collector Console everywhere a user sees its name', 
   for (const f of ['web/index.html', 'web/public/manifest.webmanifest', 'web/src/App.svelte']) {
     assert.doesNotMatch(read(f), /Collector Console\+|Console\+/, `${f} uses the personal build's name`);
   }
+});
+
+test('G2: Docker data keeps one name whatever the folder is called, and .env cannot move it', () => {
+  const compose = read('compose.yaml');
+  assert.match(compose, /^name: collector-console$/m);
+  assert.match(compose, /name: collector-console-data/);
+  // environment wins over env_file, so a Node-style DATA_DIR/PORT in .env can't break the container.
+  assert.match(compose, /environment:\s+PORT: "4390"\s+HOST: 0\.0\.0\.0\s+DATA_DIR: \/data/);
+  assert.match(compose, /path: \.env\s+required: false/);
 });
